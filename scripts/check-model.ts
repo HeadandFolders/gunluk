@@ -27,14 +27,15 @@ async function main() {
   const elapsed = ((Date.now() - started) / 1000).toFixed(1);
   console.log(`--- responded in ${elapsed}s, ${res.tokensUsed} tokens ---\n`);
 
-  let parsed: { corrected_text?: unknown; overall_note?: unknown; items?: unknown };
-  try {
-    parsed = parseJsonLoose(res.text);
-  } catch (e) {
-    console.log('JSON PARSE FAILED. Raw response:\n');
-    console.log(res.text.slice(0, 1500));
-    process.exit(1);
-  }
+  const parsed = ((): { corrected_text?: unknown; overall_note?: unknown; items?: unknown } => {
+    try {
+      return parseJsonLoose(res.text);
+    } catch {
+      console.log('JSON PARSE FAILED. Raw response:\n');
+      console.log(res.text.slice(0, 1500));
+      process.exit(1);
+    }
+  })();
 
   console.log('corrected_text:');
   console.log(typeof parsed.corrected_text === 'string' ? parsed.corrected_text : '(missing)');
