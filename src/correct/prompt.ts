@@ -40,11 +40,18 @@ Categories:
 ${CATEGORY_LINES}
 
 Critical rules:
-1. "original" MUST be an exact, character-for-character substring of the learner's entry. Do not paraphrase it, do not fix its spelling, do not add or remove surrounding spaces. If you cannot quote it exactly, omit the item.
-2. Keep each "original" as short as possible while still unambiguous — a word or short phrase, not a whole sentence, unless the whole sentence must be restructured.
-3. Never report an item where "original" and "replacement" are identical.
-4. If the entry has no mistakes, return an empty "items" array and say so warmly in "overall_note".
-5. Output the JSON object and nothing else. No prose before or after, no code fences.`;
+1. "original" MUST be copied character-for-character from the learner's entry above — NOT from your own corrected_text. Copy the misspelled, incorrect form exactly as they wrote it. If you cannot quote it exactly, omit the item.
+2. One mistake per item. If a sentence has three separate mistakes, return three items with three short quotes, never one long quote covering all of them.
+3. Keep each "original" to the shortest span that still identifies the mistake — usually a single word or a two-word phrase. Only quote a whole clause when the clause genuinely must be restructured.
+4. Never report an item where "original" and "replacement" are identical.
+5. Every mistake you fixed in "corrected_text" should have a matching item. Do not silently fix something without explaining it.
+6. If the entry has no mistakes, return an empty "items" array and say so warmly in "overall_note".
+7. Keep each "explanation" to one short sentence.
+8. Output the JSON object and nothing else. No prose before or after, no code fences.
+
+Example of a correct item, for a learner who wrote "ben kitapı okudum":
+{"original": "kitapı", "replacement": "kitabı", "category": "consonant_mutation", "severity": "error", "explanation": "Final -p softens to -b before a vowel suffix."}
+Note that "original" is the learner's wrong spelling, not the fixed one.`;
 }
 
 export const CORRECTION_JSON_SCHEMA = {
