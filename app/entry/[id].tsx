@@ -80,6 +80,14 @@ export default function EntryScreen() {
     setSaving(false);
   }
 
+  /** Autosave is debounced, so flush it first — otherwise the correction would
+   *  run against whatever was last written to the database, not what's on screen. */
+  async function openCorrections() {
+    if (timer.current) clearTimeout(timer.current);
+    await save(body);
+    router.push(`/correction/${id}`);
+  }
+
   function confirmDelete() {
     Alert.alert('Yazıyı sil', 'Bu yazı kalıcı olarak silinecek.', [
       { text: 'Vazgeç', style: 'cancel' },
@@ -132,8 +140,23 @@ export default function EntryScreen() {
       </ScrollView>
 
       <View style={styles.footer}>
-        <Text style={type.caption}>{countWords(body)} kelime</Text>
-        <Text style={type.caption}>{saving ? 'Kaydediliyor…' : 'Kaydedildi'}</Text>
+        <View>
+          <Text style={type.caption}>{countWords(body)} kelime</Text>
+          <Text style={type.caption}>{saving ? 'Kaydediliyor…' : 'Kaydedildi'}</Text>
+        </View>
+
+        <Pressable
+          onPress={openCorrections}
+          disabled={!body.trim()}
+          style={({ pressed }) => [
+            styles.correctButton,
+            !body.trim() && styles.correctButtonOff,
+            pressed && { opacity: 0.8 },
+          ]}
+        >
+          <Ionicons name="sparkles-outline" size={18} color="#fff" />
+          <Text style={styles.correctLabel}>Düzelt</Text>
+        </Pressable>
       </View>
     </KeyboardAvoidingView>
   );
@@ -152,10 +175,22 @@ const styles = StyleSheet.create({
   footer: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    alignItems: 'center',
     paddingHorizontal: space.lg,
     paddingVertical: space.md,
     borderTopWidth: 1,
     borderTopColor: colors.border,
     backgroundColor: colors.surface,
   },
+  correctButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    backgroundColor: colors.accent,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.md,
+    borderRadius: radius.md,
+  },
+  correctButtonOff: { backgroundColor: colors.muted },
+  correctLabel: { color: '#fff', fontSize: 15, fontWeight: '600' },
 });

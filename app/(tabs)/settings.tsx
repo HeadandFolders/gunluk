@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useDb } from '../../src/db/client';
 import { listEntries } from '../../src/db/repo/entries';
+import { getSetting, SETTING_KEYS } from '../../src/db/repo/settings';
 import { SectionLabel } from '../../src/ui/components';
 import { colors, radius, space, type } from '../../src/ui/theme';
 
@@ -14,34 +15,54 @@ function Row({
   title,
   detail,
   pending,
+  onPress,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   title: string;
   detail: string;
   pending?: boolean;
+  onPress?: () => void;
 }) {
-  return (
-    <View style={styles.row}>
+  const content = (
+    <>
       <Ionicons name={icon} size={20} color={pending ? colors.muted : colors.accent} />
       <View style={styles.rowText}>
         <Text style={type.body}>{title}</Text>
-        <Text style={type.caption}>{detail}</Text>
+        <Text style={type.caption} numberOfLines={1}>
+          {detail}
+        </Text>
       </View>
       {pending ? <Text style={styles.badge}>yakında</Text> : null}
-    </View>
+      {onPress ? <Ionicons name="chevron-forward" size={18} color={colors.muted} /> : null}
+    </>
+  );
+
+  if (!onPress) return <View style={styles.row}>{content}</View>;
+
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}>
+      {content}
+    </Pressable>
   );
 }
 
 export default function SettingsScreen() {
   const db = useDb();
   const [count, setCount] = useState(0);
+  const [model, setModel] = useState('');
 
   useFocusEffect(
     useCallback(() => {
       let active = true;
-      listEntries(db, 10000).then((rows) => {
-        if (active) setCount(rows.length);
-      });
+      (async () => {
+        const [rows, m] = await Promise.all([
+          listEntries(db, 10000),
+          getSetting(db, SETTING_KEYS.llmModel),
+        ]);
+        if (!active) return;
+        setCount(rows.length);
+        setModel(m ?? '');
+      })();
       return () => {
         active = false;
       };
@@ -50,25 +71,29 @@ export default function SettingsScreen() {
 
   return (
     <ScrollView contentContainerStyle={styles.content}>
-      <SectionLabel>Cihazdaki modeller</SectionLabel>
+      <SectionLabel>Düzeltme</SectionLabel>
       <View style={styles.group}>
         <Row
-          icon="eye-outline"
-          title="Yazı tanıma"
-          detail="Qwen2.5-VL-3B · el yazısını okur"
-          pending
+          icon="sparkles-outline"
+          title="Düzeltme modeli"
+          detail={model || 'Ayarlanmadı'}
+          onPress={() => router.push('/settings/llm')}
         />
+      </View>
+
+      <SectionLabel>Cihazdaki modeller</SectionLabel>
+      <View style={styles.group}>
+        <Row icon="eye-outline" title="Yazı tanıma" detail="El yazısını okur" pending />
         <Row
-          icon="checkmark-circle-outline"
-          title="Düzeltme"
-          detail="Cere-Llama-3-8B-tr · Türkçe dilbilgisi"
+          icon="cloud-offline-outline"
+          title="Çevrimdışı düzeltme"
+          detail="Türkçe model cihazda çalışır"
           pending
         />
       </View>
 
       <SectionLabel>Wi-Fi ajanları</SectionLabel>
       <View style={styles.group}>
-        <Row icon="key-outline" title="OpenAI anahtarı" detail="Makale derlemesi için" pending />
         <Row icon="heart-outline" title="İlgi alanları" detail="Hangi konuları okumak istersin" pending />
       </View>
 
@@ -83,8 +108,8 @@ export default function SettingsScreen() {
       </View>
 
       <Text style={[type.caption, styles.note]}>
-        Yazma, tarama ve düzeltme tamamen cihazda çalışır. İnternet yalnızca yeni okuma
-        malzemesi getirmek için kullanılır.
+        Yazma ve arama tamamen cihazda çalışır. Düzeltme şimdilik bir sunucuya bağlanır; cihaz
+        üstü Türkçe model eklendiğinde o da çevrimdışı olacak.
       </Text>
     </ScrollView>
   );

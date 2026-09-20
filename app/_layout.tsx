@@ -35,6 +35,8 @@ export default function RootLayout() {
             >
               <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
               <Stack.Screen name="entry/[id]" options={{ title: '' }} />
+              <Stack.Screen name="correction/[entryId]" options={{ title: 'Düzeltmeler' }} />
+              <Stack.Screen name="settings/llm" options={{ title: 'Düzeltme modeli' }} />
             </Stack>
           </SQLiteProvider>
         </Suspense>
