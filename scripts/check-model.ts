@@ -33,7 +33,7 @@ async function main() {
     } catch {
       console.log('JSON PARSE FAILED. Raw response:\n');
       console.log(res.text.slice(0, 1500));
-      process.exit(1);
+      throw new Error('model did not return usable JSON');
     }
   })();
 
