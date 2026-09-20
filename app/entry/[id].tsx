@@ -1,0 +1,161 @@
+import { Ionicons } from '@expo/vector-icons';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import {
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+
+import { useDb } from '../../src/db/client';
+import { deleteEntry, getEntry, updateEntryBody } from '../../src/db/repo/entries';
+import { getPrompt, markPromptUsed } from '../../src/db/repo/prompts';
+import { countWords, formatDateTr } from '../../src/lib/turkish';
+import { colors, radius, space, type } from '../../src/ui/theme';
+
+const AUTOSAVE_MS = 600;
+
+export default function EntryScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const db = useDb();
+
+  const [body, setBody] = useState('');
+  const [createdAt, setCreatedAt] = useState<number | null>(null);
+  const [promptText, setPromptText] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const promptLinked = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const row = await getEntry(db, id);
+      if (!active || !row) return;
+      setBody(row.bodyTr);
+      setCreatedAt(row.createdAt);
+      setLoaded(true);
+      if (row.promptId) {
+        const p = await getPrompt(db, row.promptId);
+        if (active && p) setPromptText(p.textTr);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [db, id]);
+
+  // Flush any pending autosave when leaving the screen, so a fast back-press
+  // can't lose the last few keystrokes.
+  useEffect(() => {
+    return () => {
+      if (timer.current) clearTimeout(timer.current);
+    };
+  }, []);
+
+  function onChange(next: string) {
+    setBody(next);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => void save(next), AUTOSAVE_MS);
+  }
+
+  async function save(text: string) {
+    setSaving(true);
+    await updateEntryBody(db, id, text);
+
+    if (!promptLinked.current && text.trim()) {
+      const row = await getEntry(db, id);
+      if (row?.promptId) {
+        await markPromptUsed(db, row.promptId, id);
+        promptLinked.current = true;
+      }
+    }
+    setSaving(false);
+  }
+
+  function confirmDelete() {
+    Alert.alert('Yazıyı sil', 'Bu yazı kalıcı olarak silinecek.', [
+      { text: 'Vazgeç', style: 'cancel' },
+      {
+        text: 'Sil',
+        style: 'destructive',
+        onPress: async () => {
+          if (timer.current) clearTimeout(timer.current);
+          await deleteEntry(db, id);
+          router.back();
+        },
+      },
+    ]);
+  }
+
+  return (
+    <KeyboardAvoidingView
+      style={styles.root}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      <Stack.Screen
+        options={{
+          title: createdAt ? formatDateTr(createdAt) : '',
+          headerRight: () => (
+            <Pressable onPress={confirmDelete} hitSlop={12}>
+              <Ionicons name="trash-outline" size={20} color={colors.muted} />
+            </Pressable>
+          ),
+        }}
+      />
+
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        {promptText ? (
+          <View style={styles.promptBox}>
+            <Text style={type.caption}>Günün sorusu</Text>
+            <Text style={[type.body, { marginTop: 2 }]}>{promptText}</Text>
+          </View>
+        ) : null}
+
+        <TextInput
+          value={body}
+          onChangeText={onChange}
+          multiline
+          autoFocus={loaded && body.length === 0}
+          placeholder="Bugün neler oldu?"
+          placeholderTextColor={colors.muted}
+          style={styles.editor}
+          textAlignVertical="top"
+        />
+      </ScrollView>
+
+      <View style={styles.footer}>
+        <Text style={type.caption}>{countWords(body)} kelime</Text>
+        <Text style={type.caption}>{saving ? 'Kaydediliyor…' : 'Kaydedildi'}</Text>
+      </View>
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.bg },
+  content: { padding: space.lg, paddingBottom: space.xxl, flexGrow: 1 },
+  promptBox: {
+    backgroundColor: colors.accentSoft,
+    borderRadius: radius.md,
+    padding: space.md,
+    marginBottom: space.lg,
+  },
+  editor: { ...type.editor, flex: 1, minHeight: 320 },
+  footer: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingHorizontal: space.lg,
+    paddingVertical: space.md,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+});

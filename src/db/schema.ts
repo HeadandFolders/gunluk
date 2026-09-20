@@ -1,0 +1,206 @@
+/**
+ * Typed mirror of the SQL in `migrations.ts`, used for queries only.
+ * Drizzle never creates tables here — the migrations do. Keep the two in sync.
+ */
+
+import { sql } from 'drizzle-orm';
+import { index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+
+export const entry = sqliteTable(
+  'entry',
+  {
+    id: text('id').primaryKey(),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    bodyTr: text('body_tr').notNull().default(''),
+    bodyNative: text('body_native'),
+    source: text('source', { enum: ['typed', 'scanned', 'ink'] })
+      .notNull()
+      .default('typed'),
+    promptId: text('prompt_id'),
+    wordCount: integer('word_count').notNull().default(0),
+    status: text('status', { enum: ['draft', 'done'] })
+      .notNull()
+      .default('draft'),
+  },
+  (t) => [index('entry_created_idx').on(t.createdAt)],
+);
+
+export const entryImage = sqliteTable('entry_image', {
+  id: text('id').primaryKey(),
+  entryId: text('entry_id').notNull(),
+  localUri: text('local_uri').notNull(),
+  pageIndex: integer('page_index').notNull().default(0),
+  capturedAt: integer('captured_at').notNull(),
+});
+
+export const ocrResult = sqliteTable('ocr_result', {
+  id: text('id').primaryKey(),
+  entryImageId: text('entry_image_id').notNull(),
+  provider: text('provider').notNull(),
+  model: text('model'),
+  rawText: text('raw_text').notNull(),
+  meanConfidence: real('mean_confidence'),
+  blocksJson: text('blocks_json'),
+  createdAt: integer('created_at').notNull(),
+});
+
+export const correction = sqliteTable('correction', {
+  id: text('id').primaryKey(),
+  entryId: text('entry_id').notNull(),
+  provider: text('provider').notNull(),
+  model: text('model'),
+  correctedText: text('corrected_text').notNull(),
+  overallNote: text('overall_note'),
+  createdAt: integer('created_at').notNull(),
+});
+
+/** Turkish-specific error categories. Drives both the UI and prompt scheduling. */
+export const CORRECTION_CATEGORIES = [
+  'vowel_harmony',
+  'consonant_mutation',
+  'case_suffix',
+  'possessive',
+  'tense_aspect',
+  'word_order',
+  'postposition',
+  'agglutination_order',
+  'vocab_choice',
+  'naturalness',
+  'spelling',
+] as const;
+
+export type CorrectionCategory = (typeof CORRECTION_CATEGORIES)[number];
+
+export const correctionItem = sqliteTable('correction_item', {
+  id: text('id').primaryKey(),
+  correctionId: text('correction_id').notNull(),
+  spanStart: integer('span_start').notNull(),
+  spanEnd: integer('span_end').notNull(),
+  original: text('original').notNull(),
+  replacement: text('replacement').notNull(),
+  category: text('category', { enum: CORRECTION_CATEGORIES }).notNull(),
+  severity: text('severity', { enum: ['error', 'awkward', 'style'] })
+    .notNull()
+    .default('error'),
+  explanation: text('explanation'),
+  /** null = undecided, false = rejected, true = accepted */
+  accepted: integer('accepted', { mode: 'boolean' }),
+});
+
+export const vocabItem = sqliteTable(
+  'vocab_item',
+  {
+    id: text('id').primaryKey(),
+    lemma: text('lemma').notNull(),
+    surfaceForm: text('surface_form'),
+    gloss: text('gloss'),
+    firstSeenEntryId: text('first_seen_entry_id'),
+    source: text('source', { enum: ['correction', 'article', 'manual'] })
+      .notNull()
+      .default('manual'),
+    timesSeen: integer('times_seen').notNull().default(0),
+    timesWrong: integer('times_wrong').notNull().default(0),
+    nextReviewAt: integer('next_review_at'),
+  },
+  (t) => [uniqueIndex('vocab_item_lemma_idx').on(t.lemma)],
+);
+
+export const interest = sqliteTable('interest', {
+  id: text('id').primaryKey(),
+  label: text('label').notNull(),
+  weight: real('weight').notNull().default(1),
+  active: integer('active', { mode: 'boolean' }).notNull().default(true),
+});
+
+export const source = sqliteTable('source', {
+  id: text('id').primaryKey(),
+  title: text('title').notNull(),
+  feedUrl: text('feed_url').notNull(),
+  siteUrl: text('site_url'),
+  addedBy: text('added_by', { enum: ['user', 'agent'] })
+    .notNull()
+    .default('user'),
+  qualityScore: real('quality_score'),
+  active: integer('active', { mode: 'boolean' }).notNull().default(true),
+  lastFetchedAt: integer('last_fetched_at'),
+});
+
+export const article = sqliteTable('article', {
+  id: text('id').primaryKey(),
+  sourceId: text('source_id'),
+  url: text('url').notNull(),
+  title: text('title').notNull(),
+  author: text('author'),
+  publishedAt: integer('published_at'),
+  fetchedAt: integer('fetched_at').notNull(),
+  rawText: text('raw_text'),
+  lang: text('lang'),
+  relevanceScore: real('relevance_score'),
+  curatorNote: text('curator_note'),
+  readState: text('read_state', { enum: ['new', 'saved', 'read', 'dismissed'] })
+    .notNull()
+    .default('new'),
+});
+
+export const excerpt = sqliteTable('excerpt', {
+  id: text('id').primaryKey(),
+  articleId: text('article_id').notNull(),
+  text: text('text').notNull(),
+  difficulty: text('difficulty'),
+  glossJson: text('gloss_json'),
+});
+
+export const prompt = sqliteTable('prompt', {
+  id: text('id').primaryKey(),
+  textTr: text('text_tr').notNull(),
+  textNative: text('text_native'),
+  /** ISO date, YYYY-MM-DD, in the user's local timezone */
+  scheduledFor: text('scheduled_for').notNull(),
+  rationale: text('rationale'),
+  origin: text('origin', { enum: ['agent-local', 'agent-remote', 'user'] })
+    .notNull()
+    .default('agent-local'),
+  usedEntryId: text('used_entry_id'),
+});
+
+export const agentRun = sqliteTable('agent_run', {
+  id: text('id').primaryKey(),
+  agent: text('agent').notNull(),
+  startedAt: integer('started_at').notNull(),
+  endedAt: integer('ended_at'),
+  status: text('status', { enum: ['ok', 'error', 'skipped'] })
+    .notNull()
+    .default('ok'),
+  itemsIn: integer('items_in').notNull().default(0),
+  itemsOut: integer('items_out').notNull().default(0),
+  tokensUsed: integer('tokens_used').notNull().default(0),
+  costCents: real('cost_cents').notNull().default(0),
+  errorText: text('error_text'),
+});
+
+export const modelAsset = sqliteTable('model_asset', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  role: text('role', { enum: ['ocr', 'ocr-mmproj', 'corrector'] }).notNull(),
+  quant: text('quant'),
+  bytes: integer('bytes').notNull().default(0),
+  sha256: text('sha256'),
+  localUri: text('local_uri'),
+  state: text('state', { enum: ['absent', 'downloading', 'ready', 'error'] })
+    .notNull()
+    .default('absent'),
+  downloadedAt: integer('downloaded_at'),
+});
+
+export const setting = sqliteTable('setting', {
+  key: text('key').primaryKey(),
+  value: text('value'),
+});
+
+export type Entry = typeof entry.$inferSelect;
+export type NewEntry = typeof entry.$inferInsert;
+export type Prompt = typeof prompt.$inferSelect;
+export type CorrectionItem = typeof correctionItem.$inferSelect;
+
+export const nowMs = () => sql`(unixepoch() * 1000)`;
