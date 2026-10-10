@@ -3,8 +3,8 @@ import { and, asc, eq, gt, inArray, notInArray, or } from 'drizzle-orm';
 import { newId } from '../../lib/id';
 import { lowerTr } from '../../lib/turkish';
 import type { Db } from '../client';
-import { rememberLessonWord } from './vocab';
 import { vocabItem, vocabLesson } from '../schema';
+import { rememberPracticedWord } from './vocab';
 
 export type LessonStatus = (typeof vocabLesson.$inferSelect)['status'];
 export type CorrectionQueueStatus = (typeof vocabLesson.$inferSelect)['correctionStatus'];
@@ -155,7 +155,6 @@ export async function insertLessons(db: Db, batchDate: string, drafts: LessonDra
       }
       throw err;
     }
-    await rememberLessonWord(db, word, draft.englishMeaning, Date.now());
     avoid.add(lemma);
     saved += 1;
   }
@@ -212,6 +211,7 @@ export async function submitAnswer(db: Db, id: string, answer: string): Promise<
       lastReviewedAt: Date.now(),
     })
     .where(eq(vocabLesson.id, id));
+  await rememberPracticedWord(db, row.word, row.englishMeaning, row.createdAt);
   return true;
 }
 

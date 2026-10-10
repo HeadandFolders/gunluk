@@ -19,7 +19,6 @@ import {
   listDueVocab,
   markKnown,
   scheduledVocabCount,
-  syncLessonWords,
   type VocabCard,
 } from '../../src/db/repo/vocab';
 import { EmptyState } from '../../src/ui/components';
@@ -61,8 +60,8 @@ export default function VocabScreen() {
   const [later, setLater] = useState(0);
 
   const reload = useCallback(async () => {
-    await syncLessonWords(db);
-    const [due, waiting] = await Promise.all([listDueVocab(db), scheduledVocabCount(db)]);
+    const due = await listDueVocab(db);
+    const waiting = await scheduledVocabCount(db);
     setCards(due);
     setLater(waiting);
   }, [db]);
@@ -135,8 +134,12 @@ export default function VocabScreen() {
         ListEmptyComponent={
           <EmptyState
             icon="school-outline"
-            title="Tekrar yok"
-            body="Bir kelime ekle, ya da okurken bir kelimeye dokun. Burada birikir."
+            title={later > 0 ? 'Bugünlük bitti' : 'Kelime yok'}
+            body={
+              later > 0
+                ? `${later} kelime sonra tekrar edilecek.`
+                : 'Bir kelime ekle, okurken bir kelimeye dokun, ya da Bugün’de bir cümle gönder.'
+            }
           />
         }
       />

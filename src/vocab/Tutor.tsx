@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { DeviceEventEmitter, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Swipeable from 'react-native-gesture-handler/Swipeable';
 
+import { VOCAB_CHANGED } from '../agents/VocabWifiListener';
 import { drainVocabCorrections, loadTutorBoard } from '../agents/vocab-lessons';
 import { useDb } from '../db/client';
 import {
@@ -67,16 +68,23 @@ export function VocabTutor() {
   useEffect(() => {
     if (!waiting) return;
     const timer = setInterval(() => {
-      void drainVocabCorrections(db).then(() => reload());
+      void drainVocabCorrections(db).then(() => reload()).catch(() => undefined);
     }, 15000);
     return () => clearInterval(timer);
   }, [waiting, db, reload]);
 
   useEffect(() => {
     return subscribeModel((status) => {
-      if (status.phase === 'ready') void drainVocabCorrections(db).then(() => reload());
+      if (status.phase === 'ready') void drainVocabCorrections(db).then(() => reload()).catch(() => undefined);
     });
   }, [db, reload]);
+
+  useEffect(() => {
+    const sub = DeviceEventEmitter.addListener(VOCAB_CHANGED, () => {
+      void reload();
+    });
+    return () => sub.remove();
+  }, [reload]);
 
   const open = lessons?.filter((lesson) => lesson.status === 'new' || lesson.status === 'in_progress') ?? [];
   const shown = focusId
@@ -110,15 +118,16 @@ export function VocabTutor() {
     const text = draft.trim();
     if (!text || busy) return;
     setBusy(true);
+    let queued = false;
     try {
       await saveDraft(db, id, text);
-      const queued = await submitAnswer(db, id, text);
-      setFocusId(id);
-      if (queued) await drainVocabCorrections(db);
+      queued = await submitAnswer(db, id, text);
+      if (queued) setFocusId(id);
       await reload();
     } finally {
       setBusy(false);
     }
+    if (queued) void drainVocabCorrections(db).then(() => reload()).catch(() => undefined);
   }
 
   async function retry(id: string) {
@@ -126,11 +135,11 @@ export function VocabTutor() {
     setBusy(true);
     try {
       await requeueCorrection(db, id);
-      await drainVocabCorrections(db);
       await reload();
     } finally {
       setBusy(false);
     }
+    void drainVocabCorrections(db).then(() => reload()).catch(() => undefined);
   }
 
   async function master(id: string) {

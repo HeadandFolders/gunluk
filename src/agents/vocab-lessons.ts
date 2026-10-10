@@ -100,46 +100,83 @@ export async function prepareVocabLessons(db: Db): Promise<number> {
 }
 
 let draining: Promise<void> | null = null;
+/** Set when another caller arrives while a pass is already running, so Wi-Fi coming back retries. */
+let followUp = false;
 
-/** Sends queued answers once. A second caller joins the same pass. */
+const CORRECTION_TIMEOUT_MS = 20_000;
+
+/** Sends queued answers. A second caller during a pass gets one more pass when the first ends. */
 export function drainVocabCorrections(db: Db): Promise<void> {
-  if (draining) return draining;
+  if (draining) {
+    followUp = true;
+    return draining;
+  }
   draining = (async () => {
-    await resetStuckCorrections(db);
-    const seen = new Set<string>();
-    for (let n = 0; n < 10; n++) {
-      const queued = await listQueuedCorrections(db);
-      const next = queued.find((row) => !seen.has(row.id));
-      if (!next) return;
-      seen.add(next.id);
-      if (!(await canCorrect(db))) return;
-
-      const claimed = await claimCorrection(db, next.id);
-      if (!claimed?.userAnswer?.trim()) continue;
-      try {
-        const { correction, tokens, billable } = await requestCorrection(db, claimed);
-        await saveCorrection(db, claimed.id, correction);
-        await recordAgentRun(db, {
-          agent: 'vocab-correction',
-          startedAt: Date.now(),
-          status: 'ok',
-          itemsIn: 1,
-          itemsOut: 1,
-          tokensUsed: tokens,
-          costCents: billable ? centsForTokens(tokens) : 0,
-        });
-      } catch (err) {
-        const soft =
-          err instanceof LlmError &&
-          (err.kind === 'network' || err.kind === 'auth' || err.kind === 'config');
-        await releaseCorrection(db, claimed.id, claimed.retryCount, soft ? 'soft' : 'hard');
-        if (soft) return;
-      }
+    for (let pass = 0; pass < 2; pass++) {
+      followUp = false;
+      await correctQueued(db);
+      if (!followUp) return;
     }
   })().finally(() => {
     draining = null;
   });
   return draining;
+}
+
+async function correctQueued(db: Db): Promise<void> {
+  await resetStuckCorrections(db);
+  const seen = new Set<string>();
+  for (let n = 0; n < 10; n++) {
+    const queued = await listQueuedCorrections(db);
+    const next = queued.find((row) => !seen.has(row.id));
+    if (!next) return;
+    seen.add(next.id);
+    if (!(await canCorrect(db))) return;
+
+    const claimed = await claimCorrection(db, next.id);
+    if (!claimed?.userAnswer?.trim()) continue;
+    try {
+      const { correction, tokens, billable } = await requestCorrection(db, claimed);
+      await saveCorrection(db, claimed.id, correction);
+      await recordAgentRun(db, {
+        agent: 'vocab-correction',
+        startedAt: Date.now(),
+        status: 'ok',
+        itemsIn: 1,
+        itemsOut: 1,
+        tokensUsed: tokens,
+        costCents: billable ? centsForTokens(tokens) : 0,
+      });
+    } catch (err) {
+      const soft =
+        err instanceof LlmError &&
+        (err.kind === 'network' || err.kind === 'auth' || err.kind === 'config');
+      await releaseCorrection(db, claimed.id, claimed.retryCount, soft ? 'soft' : 'hard');
+      if (soft) return;
+    }
+  }
+}
+
+/** A dead connection must fail instead of holding the lesson on Gönderiliyor. */
+function withDeadline<T>(work: (signal: AbortSignal) => Promise<T>, ms: number): Promise<T> {
+  const controller = new AbortController();
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      controller.abort();
+      reject(new LlmError('Düzeltme bağlantı bekliyor.', 'network'));
+    }, ms);
+    work(controller.signal).then(
+      (value) => {
+        clearTimeout(timer);
+        if (!controller.signal.aborted) resolve(value);
+      },
+      (err) => {
+        clearTimeout(timer);
+        if (controller.signal.aborted) return;
+        reject(err);
+      },
+    );
+  });
 }
 
 async function canCorrect(db: Db): Promise<boolean> {
@@ -161,10 +198,14 @@ async function requestCorrection(
   if (await isOnline()) {
     try {
       const allowCloud = await budgetOpen(db);
-      const result = await withDeepProvider(
-        db,
-        (provider) => provider.complete(request),
-        { allowCloud },
+      const result = await withDeadline(
+        (signal) =>
+          withDeepProvider(
+            db,
+            (provider) => provider.complete({ ...request, signal }),
+            { allowCloud },
+          ),
+        CORRECTION_TIMEOUT_MS,
       );
       return {
         correction: parseCorrectionResponse(result.value.text),

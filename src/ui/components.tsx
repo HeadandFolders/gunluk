@@ -66,7 +66,7 @@ export function EmptyState({
   return (
     <View style={styles.empty}>
       <Ionicons name={icon} size={40} color={colors.border} />
-      <Text style={[type.heading, { marginTop: space.md }]}>{title}</Text>
+      <Text style={[type.heading, styles.emptyTitle]}>{title}</Text>
       <Text style={[type.caption, styles.emptyBody]}>{body}</Text>
     </View>
   );
@@ -117,7 +117,13 @@ const styles = StyleSheet.create({
     paddingVertical: space.xxl * 2,
     paddingHorizontal: space.xl,
   },
-  emptyBody: { textAlign: 'center', marginTop: space.sm },
+  emptyTitle: {
+    alignSelf: 'stretch',
+    textAlign: 'center',
+    marginTop: space.md,
+    lineHeight: 28,
+  },
+  emptyBody: { alignSelf: 'stretch', textAlign: 'center', marginTop: space.sm, lineHeight: 18 },
   badge: {
     paddingHorizontal: space.sm,
     paddingVertical: 2,

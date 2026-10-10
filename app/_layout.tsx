@@ -11,6 +11,7 @@ import '../src/agents/scour-task';
 import { suggestSharedReads } from '../src/agents/share-reads';
 import { acceptShare, processPendingShares } from '../src/agents/shares';
 import { ScourListener } from '../src/agents/ScourListener';
+import { VocabWifiListener } from '../src/agents/VocabWifiListener';
 import { useDb, DATABASE_NAME } from '../src/db/client';
 import { migrate } from '../src/db/migrations';
 import { seedCatalog, seedCorpus } from '../src/db/seed';
@@ -98,6 +99,7 @@ export default function RootLayout() {
           <SQLiteProvider databaseName={DATABASE_NAME} onInit={initDb} useSuspense>
             <ShareListener />
             <ScourListener />
+            <VocabWifiListener />
             <StatusBar style="dark" />
             <Stack
               screenOptions={{

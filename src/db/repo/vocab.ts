@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNotNull, sql } from 'drizzle-orm';
 
 import { newId } from '../../lib/id';
 import { lowerTr } from '../../lib/turkish';
@@ -61,6 +61,7 @@ export async function saveGloss(
       set: {
         gloss: sql`CASE WHEN ${vocabItem.source} = 'manual' AND ${vocabItem.gloss} IS NOT NULL THEN ${vocabItem.gloss} ELSE ${meaning} END`,
         surfaceForm: sql`CASE WHEN ${vocabItem.source} = 'manual' THEN ${vocabItem.surfaceForm} ELSE ${form} END`,
+        source: sql`CASE WHEN ${vocabItem.source} = 'manual' THEN 'manual' WHEN ${vocabItem.source} = 'lesson' THEN 'article' ELSE ${vocabItem.source} END`,
         nextReviewAt: sql`COALESCE(${vocabItem.nextReviewAt}, ${now})`,
       },
     });
@@ -98,11 +99,23 @@ export async function addPhrase(db: Db, phrase: string, gloss: string): Promise<
   return true;
 }
 
-/**
- * Puts a Günün kelimesi into the Kelime list. A word already saved there
- * keeps its gloss and review date.
- */
-export async function rememberLessonWord(
+/** A sentence the learner actually submitted for this word. */
+async function practicedLessons(db: Db) {
+  const rows = await db
+    .select({
+      word: vocabLesson.word,
+      lemma: vocabLesson.lemma,
+      gloss: vocabLesson.englishMeaning,
+      createdAt: vocabLesson.createdAt,
+      userAnswer: vocabLesson.userAnswer,
+    })
+    .from(vocabLesson)
+    .where(inArray(vocabLesson.status, ['answered', 'mastered']));
+  return rows.filter((row) => Boolean(row.userAnswer?.trim()));
+}
+
+/** Puts one practiced word on the Kelime list. Does not pull a word forward after "Biliyorum". */
+export async function rememberPracticedWord(
   db: Db,
   word: string,
   gloss: string,
@@ -113,6 +126,7 @@ export async function rememberLessonWord(
   const lemma = lowerTr(form);
   if (!lemma || !meaning) return;
 
+  const now = Date.now();
   await db
     .insert(vocabItem)
     .values({
@@ -122,42 +136,77 @@ export async function rememberLessonWord(
       gloss: meaning,
       source: 'lesson',
       timesSeen: 0,
-      nextReviewAt: Date.now(),
+      nextReviewAt: now,
       createdAt,
     })
-    .onConflictDoNothing({ target: vocabItem.lemma });
+    .onConflictDoUpdate({
+      target: vocabItem.lemma,
+      set: {
+        gloss: sql`CASE WHEN ${vocabItem.gloss} IS NULL OR length(trim(${vocabItem.gloss})) = 0 THEN ${meaning} ELSE ${vocabItem.gloss} END`,
+        surfaceForm: sql`CASE WHEN ${vocabItem.surfaceForm} IS NULL OR length(trim(${vocabItem.surfaceForm})) = 0 THEN ${form} ELSE ${vocabItem.surfaceForm} END`,
+        nextReviewAt: sql`CASE WHEN ${vocabItem.timesSeen} = 0 THEN ${now} ELSE ${vocabItem.nextReviewAt} END`,
+        createdAt: sql`COALESCE(${vocabItem.createdAt}, ${createdAt})`,
+      },
+    });
 }
 
-/** Copies daily-lesson words that are not yet in the Kelime list. */
-export async function syncLessonWords(db: Db): Promise<void> {
-  const lessons = await db
-    .select({
-      word: vocabLesson.word,
-      gloss: vocabLesson.englishMeaning,
-      createdAt: vocabLesson.createdAt,
-    })
-    .from(vocabLesson);
+/**
+ * Prepared lessons stay off Kelime until the learner submits a sentence.
+ * A later lookup in Okuma is stored as its own word and is not removed here.
+ */
+async function syncPracticedWords(db: Db): Promise<Set<string>> {
+  const lessons = await practicedLessons(db);
+  const lemmas = new Set<string>();
   for (const lesson of lessons) {
-    await rememberLessonWord(db, lesson.word, lesson.gloss, lesson.createdAt);
+    lemmas.add(lesson.lemma);
+    try {
+      await rememberPracticedWord(db, lesson.word, lesson.gloss, lesson.createdAt);
+    } catch {
+      // One row must not hide the words already practiced.
+    }
   }
+
+  const copied = await db
+    .select({ id: vocabItem.id, lemma: vocabItem.lemma })
+    .from(vocabItem)
+    .where(eq(vocabItem.source, 'lesson'));
+  for (const row of copied) {
+    if (!lemmas.has(row.lemma)) {
+      await db.delete(vocabItem).where(eq(vocabItem.id, row.id));
+    }
+  }
+  return lemmas;
 }
 
-/** Words and phrases that are due, including ones never reviewed. */
+function belongsOnList(
+  source: VocabCard['source'],
+  lemma: string,
+  practiced: Set<string>,
+): boolean {
+  if (source === 'manual' || source === 'article') return true;
+  return practiced.has(lemma);
+}
+
+/** Words the learner practiced, looked up, or added, and that are due. */
 export async function listDueVocab(db: Db): Promise<VocabCard[]> {
+  let practiced = new Set<string>();
+  try {
+    practiced = await syncPracticedWords(db);
+  } catch {
+    practiced = new Set((await practicedLessons(db).catch(() => [])).map((row) => row.lemma));
+  }
+
+  const now = Date.now();
   const rows = await db
     .select()
     .from(vocabItem)
-    .where(
-      and(
-        isNotNull(vocabItem.gloss),
-        or(isNull(vocabItem.nextReviewAt), lte(vocabItem.nextReviewAt, Date.now())),
-      ),
-    )
     .orderBy(desc(vocabItem.createdAt), desc(vocabItem.id));
 
   return rows.flatMap((row) => {
+    if (!belongsOnList(row.source, row.lemma, practiced)) return [];
     const gloss = row.gloss?.trim();
     if (!gloss) return [];
+    if (row.nextReviewAt != null && row.nextReviewAt > now) return [];
     return [
       {
         id: row.id,
@@ -170,13 +219,16 @@ export async function listDueVocab(db: Db): Promise<VocabCard[]> {
   });
 }
 
-/** How many items are waiting for a later review. */
+/** How many of those words are waiting for a later review. */
 export async function scheduledVocabCount(db: Db): Promise<number> {
+  const practiced = new Set((await practicedLessons(db)).map((row) => row.lemma));
   const rows = await db
-    .select({ id: vocabItem.id })
+    .select({ lemma: vocabItem.lemma, source: vocabItem.source, gloss: vocabItem.gloss })
     .from(vocabItem)
     .where(and(isNotNull(vocabItem.gloss), gt(vocabItem.nextReviewAt, Date.now())));
-  return rows.length;
+  return rows.filter(
+    (row) => Boolean(row.gloss?.trim()) && belongsOnList(row.source, row.lemma, practiced),
+  ).length;
 }
 
 /**
