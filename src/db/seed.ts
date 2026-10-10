@@ -43,12 +43,34 @@ interface CorpusFile {
   }[];
 }
 
+let packInflight: Promise<void> | null = null;
+
+/** Loads the bundled articles. Safe to call from several screens at once. */
+export function ensureReadingPack(db: SQLiteDatabase): Promise<void> {
+  if (!packInflight) {
+    packInflight = (async () => {
+      await seedCorpus(db);
+      try {
+        await seedCatalog(db);
+      } catch {
+        // Corpus articles are already enough to read offline.
+      }
+    })().finally(() => {
+      packInflight = null;
+    });
+  }
+  return packInflight;
+}
+
 export async function seedCorpus(db: SQLiteDatabase): Promise<void> {
   const row = await db.getFirstAsync<{ value: string | null }>(
     'SELECT value FROM setting WHERE key = ?',
     CORPUS_VERSION_KEY,
   );
-  if (row?.value && Number(row.value) >= meta.builtAt) return;
+  const count = await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM article');
+  // A stamped version with an empty table means the pack never landed. Load it
+  // again so Okuma has something to open with no network.
+  if (row?.value && Number(row.value) >= meta.builtAt && (count?.n ?? 0) > 0) return;
 
   // Required lazily: the corpus is ~2 MB and only needs evaluating when it changes.
   const corpus = require('../../assets/seed/corpus.json') as CorpusFile;

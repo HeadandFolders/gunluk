@@ -1,21 +1,22 @@
 import type { Db } from '../db/client';
 import { refillQuestions } from './questions';
-import { pullSocialInbox } from './social-inbox';
 import { processPendingShares } from './shares';
 import { fillMissingTopics } from './topics';
+import { drainVocabCorrections, prepareVocabLessons } from './vocab-lessons';
 import { isUnmetered } from './wifi';
 
 let pending: Promise<void> | null = null;
 
 /**
- * Tasks that run only on Wi-Fi: question list, shared-link topics, and
- * Turkish names for topics that were saved before the model could answer.
+ * Vocabulary corrections run on any connection, or on the phone's own model.
+ * New lessons, the question list, and topic work stay on Wi-Fi.
  */
 export function runWifiTasks(db: Db): Promise<void> {
   if (pending) return pending;
   pending = (async () => {
-    await pullSocialInbox(db);
+    await drainVocabCorrections(db);
     if (!(await isUnmetered())) return;
+    await prepareVocabLessons(db);
     await refillQuestions(db);
     await processPendingShares(db);
     await fillMissingTopics(db);

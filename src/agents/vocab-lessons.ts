@@ -1,0 +1,400 @@
+import type { Db } from '../db/client';
+import { latestAgentRun, recordAgentRun } from '../db/repo/agents';
+import { budgetOpen, centsForTokens } from '../db/repo/budget';
+import {
+  claimCorrection,
+  countByDate,
+  insertLessons,
+  lemmasToAvoid,
+  listByDate,
+  listQueuedCorrections,
+  parseCorrection,
+  releaseCorrection,
+  resetStuckCorrections,
+  saveCorrection,
+  type LessonCorrection,
+  type LessonDraft,
+  type VocabLesson,
+} from '../db/repo/lessons';
+import { LESSON_BANK } from '../vocab/bank';
+import { resolveDeepRoute, withDeepProvider } from '../llm/deep';
+import { parseJsonLoose } from '../llm/http';
+import { resolveProvider } from '../llm';
+import { localModelReady } from '../llm/runtime';
+import { LlmError, type LlmMessage } from '../llm/types';
+import { foldTr, isoDate, lowerTr } from '../lib/turkish';
+import { isOnline, isUnmetered } from './wifi';
+
+const AGENT = 'vocab';
+const COOL_SHORT_MS = 3 * 60 * 1000;
+const COOL_AHEAD_MS = 30 * 60 * 1000;
+const COOL_ERR_MS = 10 * 60 * 1000;
+
+export async function loadTutorBoard(db: Db): Promise<{ lessons: VocabLesson[]; ahead: number }> {
+  await ensureLessonBank(db);
+  const today = isoDate();
+  const [lessons, ahead] = await Promise.all([
+    listByDate(db, today),
+    countByDate(db, addDays(today, 1)),
+  ]);
+  return { lessons, ahead };
+}
+
+/** Puts today's ten lessons, and tomorrow's if the bank has them, on the phone. */
+export async function ensureLessonBank(db: Db): Promise<void> {
+  const today = isoDate();
+  await insertLessons(db, today, LESSON_BANK);
+  await insertLessons(db, addDays(today, 1), LESSON_BANK);
+}
+
+/**
+ * When Wi-Fi is up and the local bank cannot fill a day, asks the model for
+ * the rest. Feedback for a learner's sentence is never invented here.
+ */
+export async function prepareVocabLessons(db: Db): Promise<number> {
+  await ensureLessonBank(db);
+  if (!(await isUnmetered())) return 0;
+
+  const today = isoDate();
+  const tomorrow = addDays(today, 1);
+  const [todayCount, tomorrowCount] = await Promise.all([
+    countByDate(db, today),
+    countByDate(db, tomorrow),
+  ]);
+  const target = todayCount < 10 ? today : tomorrowCount < 10 ? tomorrow : null;
+  if (!target) return 0;
+
+  const have = target === today ? todayCount : tomorrowCount;
+  const last = await latestAgentRun(db, AGENT);
+  if (last) {
+    const age = Date.now() - (last.endedAt ?? last.startedAt);
+    const cool = have === 0 || target === today ? COOL_SHORT_MS : COOL_AHEAD_MS;
+    if (last.status === 'ok' && age < cool) return 0;
+    if (last.status === 'error' && age < COOL_ERR_MS) return 0;
+  }
+
+  const startedAt = Date.now();
+  try {
+    const made = await askForLessons(db, 10 - have);
+    const saved = await insertLessons(db, target, made.lessons);
+    await recordAgentRun(db, {
+      agent: AGENT,
+      startedAt,
+      status: 'ok',
+      itemsIn: have,
+      itemsOut: saved,
+      tokensUsed: made.tokens,
+      costCents: made.billable ? centsForTokens(made.tokens) : 0,
+    });
+    return saved;
+  } catch (err) {
+    await recordAgentRun(db, {
+      agent: AGENT,
+      startedAt,
+      status: 'error',
+      itemsIn: have,
+      errorText: err instanceof Error ? err.message : 'Kelime dersi hazırlanamadı.',
+    });
+    return 0;
+  }
+}
+
+let draining: Promise<void> | null = null;
+
+/** Sends queued answers once. A second caller joins the same pass. */
+export function drainVocabCorrections(db: Db): Promise<void> {
+  if (draining) return draining;
+  draining = (async () => {
+    await resetStuckCorrections(db);
+    const seen = new Set<string>();
+    for (let n = 0; n < 10; n++) {
+      const queued = await listQueuedCorrections(db);
+      const next = queued.find((row) => !seen.has(row.id));
+      if (!next) return;
+      seen.add(next.id);
+      if (!(await canCorrect(db))) return;
+
+      const claimed = await claimCorrection(db, next.id);
+      if (!claimed?.userAnswer?.trim()) continue;
+      try {
+        const { correction, tokens, billable } = await requestCorrection(db, claimed);
+        await saveCorrection(db, claimed.id, correction);
+        await recordAgentRun(db, {
+          agent: 'vocab-correction',
+          startedAt: Date.now(),
+          status: 'ok',
+          itemsIn: 1,
+          itemsOut: 1,
+          tokensUsed: tokens,
+          costCents: billable ? centsForTokens(tokens) : 0,
+        });
+      } catch (err) {
+        const soft =
+          err instanceof LlmError &&
+          (err.kind === 'network' || err.kind === 'auth' || err.kind === 'config');
+        await releaseCorrection(db, claimed.id, claimed.retryCount, soft ? 'soft' : 'hard');
+        if (soft) return;
+      }
+    }
+  })().finally(() => {
+    draining = null;
+  });
+  return draining;
+}
+
+async function canCorrect(db: Db): Promise<boolean> {
+  if (await isOnline()) {
+    const route = await resolveDeepRoute(db);
+    if (route === 'lan') return true;
+    if (route === 'cloud' && (await budgetOpen(db))) return true;
+  }
+  return localModelReady();
+}
+
+async function requestCorrection(
+  db: Db,
+  lesson: VocabLesson,
+): Promise<{ correction: LessonCorrection; tokens: number; billable: boolean }> {
+  const messages = correctionMessages(lesson);
+  const request = { messages, temperature: 0.3, maxTokens: 800 };
+
+  if (await isOnline()) {
+    try {
+      const allowCloud = await budgetOpen(db);
+      const result = await withDeepProvider(
+        db,
+        (provider) => provider.complete(request),
+        { allowCloud },
+      );
+      return {
+        correction: parseCorrectionResponse(result.value.text),
+        tokens: result.value.tokensUsed,
+        billable: result.route === 'cloud',
+      };
+    } catch (err) {
+      if (!(err instanceof LlmError) || (err.kind !== 'config' && err.kind !== 'network')) throw err;
+    }
+  }
+
+  if (!localModelReady()) throw new LlmError('Düzeltme için model hazır değil.', 'network');
+  const local = await resolveProvider(db);
+  if (local.requiresNetwork) throw new LlmError('Düzeltme bağlantı bekliyor.', 'network');
+  const response = await local.complete(request);
+  return { correction: parseCorrectionResponse(response.text), tokens: response.tokensUsed, billable: false };
+}
+
+async function askForLessons(
+  db: Db,
+  need: number,
+): Promise<{ lessons: LessonDraft[]; tokens: number; billable: boolean }> {
+  const avoid = [...(await lemmasToAvoid(db))].slice(0, 80);
+  const localOnly = !localModelReady() ? false : !(await isOnline());
+  const ask = localOnly ? Math.min(need, 3) : Math.min(need, 10);
+  const messages = lessonMessages(ask, avoid);
+  const maxTokens = localOnly ? 1400 : 3200;
+  const request = { messages, temperature: 0.7, maxTokens };
+
+  if (!localOnly && (await isOnline())) {
+    try {
+      const allowCloud = await budgetOpen(db);
+      const result = await withDeepProvider(
+        db,
+        (provider) => provider.complete(request),
+        { allowCloud },
+      );
+      const lessons = parseLessons(result.value.text);
+      if (!lessons.length) throw new LlmError('Model ders döndürmedi.', 'parse');
+      return { lessons, tokens: result.value.tokensUsed, billable: result.route === 'cloud' };
+    } catch (err) {
+      if (!(err instanceof LlmError) || (err.kind !== 'config' && err.kind !== 'network')) throw err;
+    }
+  }
+
+  if (!localModelReady()) throw new LlmError('Kelime dersi için model hazır değil.', 'network');
+  const local = await resolveProvider(db);
+  if (local.requiresNetwork) throw new LlmError('Kelime dersi Wi-Fi bekliyor.', 'network');
+  const response = await local.complete({ ...request, maxTokens: 1400 });
+  const lessons = parseLessons(response.text).slice(0, 3);
+  if (!lessons.length) throw new LlmError('Model ders döndürmedi.', 'parse');
+  return { lessons, tokens: response.tokensUsed, billable: false };
+}
+
+function lessonMessages(count: number, avoid: string[]): LlmMessage[] {
+  return [
+    {
+      role: 'system',
+      content: `You write Turkish vocabulary lessons for an intermediate learner.
+
+Each lesson teaches ONE useful, nuanced word or short idiom. Not a beginner word (not ve, ev, gitmek, güzel, kitap). Not a rare dictionary curiosity.
+
+Match this bilingual tutor voice. Do not reuse this word:
+Kanıksamak — to become so accustomed to something that it no longer surprises you. Bir duruma o kadar alışmak ki artık tepki göstermemek. Say how it differs from a near neighbour (here, alışmak).
+
+Return ONLY JSON:
+{"lessons":[{
+  "word":"Turkish lemma",
+  "partOfSpeech":"verb|noun|adjective|phrase",
+  "englishMeaning":"short English meaning",
+  "bilingualExplanation":"English and Turkish together, concise, with the nuance",
+  "pronunciation":"syllables and stress",
+  "exampleTurkish":"a natural sentence using the word",
+  "exampleEnglish":"translation of that sentence",
+  "challengePrompt":"a DIFFERENT English sentence the learner must translate",
+  "referenceAnswer":"one natural Turkish translation of the challenge that uses the word",
+  "correctionGuidance":"what to accept, and which near-synonym would be only partial"
+]}]}
+Write ${count} lessons. No extra text.`,
+    },
+    {
+      role: 'user',
+      content: avoid.length
+        ? `Do not use these words or close variants:\n${avoid.join(', ')}`
+        : 'Choose fresh, useful words.',
+    },
+  ];
+}
+
+function correctionMessages(lesson: VocabLesson): LlmMessage[] {
+  return [
+    {
+      role: 'system',
+      content: `You are a Turkish tutor correcting one translation.
+
+Accept any natural sentence that keeps the meaning. Do not demand the reference wording. Different word order is fine.
+
+Return ONLY JSON:
+{"assessment":"correct|partial|incorrect","correctedSentence":"natural Turkish","mistakes":"bilingual note on grammar, spelling, or word choice, or empty if none","naturalness":"whether a native speaker would say it this way","comparison":"what worked and what should change","alternative":"another natural wording, or null","targetWordUsage":"whether the target word was used with the right meaning and grammar"}
+
+Use plain language. A little Turkish and a little English, the way a tutor talks. No grammar-term lecture.`,
+    },
+    {
+      role: 'user',
+      content: [
+        `Word: ${lesson.word} (${lesson.partOfSpeech})`,
+        `Meaning: ${lesson.englishMeaning}`,
+        `Teaching note: ${lesson.bilingualExplanation}`,
+        `Example: ${lesson.exampleTurkish}`,
+        `Example in English: ${lesson.exampleEnglish}`,
+        `Prompt the learner saw: ${lesson.challengePrompt}`,
+        `One possible answer: ${lesson.referenceAnswer}`,
+        lesson.correctionGuidance ? `Guidance: ${lesson.correctionGuidance}` : '',
+        `Learner's translation: ${lesson.userAnswer ?? ''}`,
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    },
+  ];
+}
+
+function parseLessons(raw: string): LessonDraft[] {
+  let parsed: { lessons?: Record<string, unknown>[] };
+  try {
+    parsed = parseJsonLoose(raw);
+  } catch {
+    return [];
+  }
+  const out: LessonDraft[] = [];
+  const seen = new Set<string>();
+  for (const item of parsed.lessons ?? []) {
+    const lesson = cleanLesson(item);
+    if (!lesson) continue;
+    const key = lowerTr(lesson.word);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(lesson);
+  }
+  return out;
+}
+
+function cleanLesson(item: Record<string, unknown>): LessonDraft | null {
+  const word = clean(item.word);
+  const englishMeaning = clean(item.englishMeaning);
+  const bilingualExplanation = clean(item.bilingualExplanation);
+  const exampleTurkish = clean(item.exampleTurkish);
+  const exampleEnglish = clean(item.exampleEnglish);
+  const challengePrompt = clean(item.challengePrompt);
+  const referenceAnswer = clean(item.referenceAnswer);
+  if (!word || word.length > 40) return null;
+  if (!englishMeaning || !bilingualExplanation || bilingualExplanation.length < 40) return null;
+  if (!exampleTurkish || !exampleEnglish || !challengePrompt || !referenceAnswer) return null;
+  if (sameSentence(exampleEnglish, challengePrompt)) return null;
+  if (!mentions(exampleTurkish, word) || !mentions(referenceAnswer, word)) return null;
+  return {
+    word,
+    partOfSpeech: partOfSpeech(item.partOfSpeech),
+    englishMeaning,
+    bilingualExplanation,
+    pronunciation: clean(item.pronunciation),
+    exampleTurkish,
+    exampleEnglish,
+    challengePrompt,
+    referenceAnswer,
+    correctionGuidance: clean(item.correctionGuidance),
+  };
+}
+
+function parseCorrectionResponse(raw: string): LessonCorrection {
+  const parsed = parseJsonLoose<Record<string, unknown>>(raw);
+  const correction = parseCorrection(
+    JSON.stringify({
+      assessment: assessment(parsed.assessment),
+      correctedSentence: clean(parsed.correctedSentence),
+      mistakes: clean(parsed.mistakes),
+      naturalness: clean(parsed.naturalness),
+      comparison: clean(parsed.comparison),
+      alternative: clean(parsed.alternative) || null,
+      targetWordUsage: clean(parsed.targetWordUsage),
+    }),
+  );
+  if (!correction) throw new LlmError('Düzeltme okunamadı.', 'parse');
+  return correction;
+}
+
+function assessment(value: unknown): LessonCorrection['assessment'] | null {
+  const text = typeof value === 'string' ? foldTr(value) : '';
+  if (text === 'correct' || text === 'dogru' || text === 'right') return 'correct';
+  if (text === 'partial' || text === 'kismen' || text === 'kismen dogru') return 'partial';
+  if (text === 'incorrect' || text === 'wrong' || text === 'yanlis') return 'incorrect';
+  return null;
+}
+
+function partOfSpeech(value: unknown): string {
+  const text = foldTr(typeof value === 'string' ? value : '');
+  if (text.startsWith('verb') || text === 'fiil') return 'verb';
+  if (text.startsWith('noun') || text === 'isim') return 'noun';
+  if (text.startsWith('adj') || text === 'sifat') return 'adjective';
+  if (text.startsWith('phrase') || text === 'deyim') return 'phrase';
+  return 'verb';
+}
+
+function mentions(text: string, word: string): boolean {
+  const folded = foldTr(text);
+  const tokens = lowerTr(word).split(/\s+/).filter(Boolean);
+  const last = tokens[tokens.length - 1] ?? '';
+  let stem = last.replace(/(mak|mek)$/, '').replace(/(ma|me)$/, '');
+  if (stem.length < 3) stem = last.slice(0, 3);
+  const head = foldTr(stem).slice(0, Math.max(3, Math.min(5, stem.length)));
+  if (!head || !folded.includes(head)) return false;
+  return tokens.slice(0, -1).every((token) => folded.includes(foldTr(token)));
+}
+
+function sameSentence(a: string, b: string): boolean {
+  const norm = (value: string) =>
+    foldTr(value)
+      .replace(/[^\p{L}\p{N}\s]+/gu, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  return norm(a) === norm(b);
+}
+
+function clean(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  return value.replace(/\s+/g, ' ').trim();
+}
+
+function addDays(iso: string, days: number): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  const date = new Date(y ?? 1970, (m ?? 1) - 1, d ?? 1);
+  date.setDate(date.getDate() + days);
+  return isoDate(date);
+}

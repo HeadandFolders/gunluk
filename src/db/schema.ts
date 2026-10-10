@@ -226,6 +226,53 @@ export const shareSignal = sqliteTable(
   (t) => [uniqueIndex('share_signal_url_idx').on(t.url)],
 );
 
+/**
+ * One prepared vocabulary lesson and the learner's progress on it.
+ * correction_status is the offline queue: pending rows are retried, and a
+ * completed row is never submitted again.
+ */
+export const vocabLesson = sqliteTable(
+  'vocab_lesson',
+  {
+    id: text('id').primaryKey(),
+    word: text('word').notNull(),
+    lemma: text('lemma').notNull(),
+    partOfSpeech: text('part_of_speech').notNull(),
+    englishMeaning: text('english_meaning').notNull(),
+    bilingualExplanation: text('bilingual_explanation').notNull(),
+    pronunciation: text('pronunciation'),
+    exampleTurkish: text('example_turkish').notNull(),
+    exampleEnglish: text('example_english').notNull(),
+    challengePrompt: text('challenge_prompt').notNull(),
+    referenceAnswer: text('reference_answer').notNull(),
+    correctionGuidance: text('correction_guidance'),
+    createdAt: integer('created_at').notNull(),
+    batchDate: text('batch_date').notNull(),
+    position: integer('position').notNull().default(0),
+    status: text('status', {
+      enum: ['new', 'in_progress', 'answered', 'skipped', 'mastered'],
+    })
+      .notNull()
+      .default('new'),
+    userAnswer: text('user_answer'),
+    submittedAt: integer('submitted_at'),
+    correctionStatus: text('correction_status', {
+      enum: ['not_submitted', 'pending', 'processing', 'completed', 'failed'],
+    })
+      .notNull()
+      .default('not_submitted'),
+    correctionJson: text('correction_json'),
+    lastReviewedAt: integer('last_reviewed_at'),
+    retryCount: integer('retry_count').notNull().default(0),
+    lastAttemptAt: integer('last_attempt_at'),
+  },
+  (t) => [
+    index('vocab_lesson_batch_idx').on(t.batchDate, t.position),
+    uniqueIndex('vocab_lesson_lemma_idx').on(t.lemma),
+    index('vocab_lesson_queue_idx').on(t.correctionStatus, t.submittedAt),
+  ],
+);
+
 export type Entry = typeof entry.$inferSelect;
 export type NewEntry = typeof entry.$inferInsert;
 export type Prompt = typeof prompt.$inferSelect;

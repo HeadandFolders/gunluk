@@ -80,15 +80,17 @@ export async function listArticles(
     // Over-fetch so English pieces already in the database do not eat the page.
     .limit(Math.min(limit * 4, 2500));
 
-  const readable = rows
-    .filter((row) => {
-      if (isThreadsUrl(row.url)) return true;
-      const body = (row.sample ?? '').trim();
-      const lead = `${row.title}\n${row.preview ?? ''}`;
-      return !isPureEnglish(body.length >= 80 ? body : lead);
-    })
-    .slice(0, limit)
-    .map(({ sample: _sample, ...row }) => row);
+  const kept = rows.filter((row) => {
+    if (isThreadsUrl(row.url)) return true;
+    const body = (row.sample ?? '').trim();
+    const lead = `${row.title}\n${row.preview ?? ''}`;
+    if (!isPureEnglish(body.length >= 80 ? body : lead)) return true;
+    // A Turkish title is enough. The piece is already on the phone.
+    return /[çğıöşüÇĞİÖŞÜıİ]/.test(lead);
+  });
+  // The pack is on the device. An empty Okuma is worse than showing a row
+  // the English check was unsure about.
+  const readable = (kept.length ? kept : rows).slice(0, limit).map(({ sample: _sample, ...row }) => row);
 
   const threads = readable.filter((row) => isThreadsUrl(row.url));
   const rest = readable.filter((row) => !isThreadsUrl(row.url));
@@ -105,6 +107,7 @@ export async function getArticle(db: Db, id: string) {
       url: article.url,
       publishedAt: article.publishedAt,
       rawText: article.rawText,
+      summary: article.summary,
       topic: article.topic,
       difficulty: article.difficulty,
       readState: article.readState,

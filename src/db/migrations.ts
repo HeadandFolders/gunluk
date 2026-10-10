@@ -224,6 +224,40 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE prompt ADD COLUMN disliked INTEGER NOT NULL DEFAULT 0;
   `,
+
+  // 008 — daily vocabulary tutor. The lesson, the learner's answer, and the
+  // correction queue live on one row so a restart cannot lose a submission
+  // or create a second correction for it.
+  `
+  CREATE TABLE vocab_lesson (
+    id                    TEXT PRIMARY KEY NOT NULL,
+    word                  TEXT NOT NULL,
+    lemma                 TEXT NOT NULL,
+    part_of_speech        TEXT NOT NULL,
+    english_meaning       TEXT NOT NULL,
+    bilingual_explanation TEXT NOT NULL,
+    pronunciation         TEXT,
+    example_turkish       TEXT NOT NULL,
+    example_english       TEXT NOT NULL,
+    challenge_prompt      TEXT NOT NULL,
+    reference_answer      TEXT NOT NULL,
+    correction_guidance   TEXT,
+    created_at            INTEGER NOT NULL,
+    batch_date            TEXT NOT NULL,
+    position              INTEGER NOT NULL DEFAULT 0,
+    status                TEXT NOT NULL DEFAULT 'new',
+    user_answer           TEXT,
+    submitted_at          INTEGER,
+    correction_status     TEXT NOT NULL DEFAULT 'not_submitted',
+    correction_json       TEXT,
+    last_reviewed_at      INTEGER,
+    retry_count           INTEGER NOT NULL DEFAULT 0,
+    last_attempt_at       INTEGER
+  );
+  CREATE INDEX vocab_lesson_batch_idx ON vocab_lesson (batch_date, position);
+  CREATE UNIQUE INDEX vocab_lesson_lemma_idx ON vocab_lesson (lemma);
+  CREATE INDEX vocab_lesson_queue_idx ON vocab_lesson (correction_status, submitted_at);
+  `,
 ];
 
 export async function migrate(db: SQLiteDatabase): Promise<void> {

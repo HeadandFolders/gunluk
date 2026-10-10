@@ -1,7 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
+import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   DeviceEventEmitter,
   FlatList,
   Pressable,
@@ -15,6 +17,7 @@ import Swipeable from 'react-native-gesture-handler/Swipeable';
 
 import { fillSuggestionQuery } from '../../src/agents/topics';
 import { useDb } from '../../src/db/client';
+import { ensureReadingPack } from '../../src/db/seed';
 import {
   listArticles,
   listTopics,
@@ -28,7 +31,6 @@ import {
   removeSuggestion,
   type Suggestion,
 } from '../../src/db/repo/suggestions';
-import { pullSocialInbox } from '../../src/agents/social-inbox';
 import { pendingShareCount } from '../../src/agents/shares';
 import { ARTICLES_CHANGED } from '../../src/agents/ScourListener';
 import { SUGGESTIONS_CHANGED } from '../../src/share/inbox';
@@ -176,52 +178,84 @@ function SuggestionBox({
 
 export default function ReadScreen() {
   const db = useDb();
+  const sqlite = useSQLiteContext();
+  const listRef = useRef<FlatList<ArticleListItem>>(null);
+  const request = useRef(0);
   const [topics, setTopics] = useState<Topic[]>([]);
   const [filter, setFilter] = useState<string | null>(null);
+  const filterRef = useRef(filter);
+  filterRef.current = filter;
   const [articles, setArticles] = useState<ArticleListItem[]>([]);
+  const [ready, setReady] = useState(false);
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [draft, setDraft] = useState('');
   const [pendingShares, setPendingShares] = useState(0);
 
-  const reload = useCallback(async () => {
-    setTopics(await listTopics(db));
-    setSuggestions(await listSuggestions(db));
-    setPendingShares(await pendingShareCount(db));
-    setArticles(
-      await listArticles(db, filter === SAVED ? { saved: true } : { topic: filter }),
-    );
-  }, [db, filter]);
+  const loadFeed = useCallback(async () => {
+    const ticket = ++request.current;
+    const next = filterRef.current;
+    const query = next === SAVED ? { saved: true as const } : { topic: next };
+    const keep = (rows: ArticleListItem[]) => {
+      if (next === SAVED) return rows.filter((row) => row.readState === 'saved');
+      if (next) return rows.filter((row) => row.topic === next);
+      return rows;
+    };
+    let nextArticles: ArticleListItem[] = [];
+    try {
+      nextArticles = keep(await listArticles(db, query));
+    } catch {
+      nextArticles = [];
+    }
+    if (nextArticles.length === 0 && next == null) {
+      await ensureReadingPack(sqlite);
+      if (ticket !== request.current) return;
+      try {
+        nextArticles = keep(await listArticles(db, query));
+      } catch {
+        nextArticles = [];
+      }
+    }
+    const [nextTopics, nextSuggestions, pending] = await Promise.all([
+      listTopics(db),
+      listSuggestions(db),
+      pendingShareCount(db),
+    ]);
+    if (ticket !== request.current) return;
+    setTopics(nextTopics);
+    setSuggestions(nextSuggestions);
+    setPendingShares(pending);
+    setArticles(nextArticles);
+    setReady(true);
+  }, [db, sqlite]);
+
+  useEffect(() => {
+    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+    void loadFeed();
+  }, [filter, loadFeed]);
 
   useFocusEffect(
     useCallback(() => {
-      let active = true;
-      (async () => {
-        await pullSocialInbox(db).catch(() => undefined);
-        if (active) await reload();
-      })();
-      return () => {
-        active = false;
-      };
-    }, [db, reload]),
+      void loadFeed();
+    }, [loadFeed]),
   );
 
   useEffect(() => {
     const subs = [SUGGESTIONS_CHANGED, ARTICLES_CHANGED].map((event) =>
       DeviceEventEmitter.addListener(event, () => {
-        void reload();
+        void loadFeed();
       }),
     );
     return () => subs.forEach((sub) => sub.remove());
-  }, [reload]);
+  }, [loadFeed]);
 
   async function addTopic() {
     const suggestion = await addSuggestion(db, draft);
     setDraft('');
-    await reload();
+    await loadFeed();
     if (!suggestion || suggestion.queryTr) return;
     try {
       await fillSuggestionQuery(db, suggestion);
-      await reload();
+      await loadFeed();
     } catch {
       // The Wi-Fi pass names the topic in Turkish later.
     }
@@ -230,7 +264,7 @@ export default function ReadScreen() {
   async function dropTopic(id: string) {
     setSuggestions((prev) => prev.filter((item) => item.id !== id));
     await removeSuggestion(db, id);
-    await reload();
+    await loadFeed();
   }
 
   const labelFor = new Map(topics.map((t) => [t.id, t.label]));
@@ -238,10 +272,7 @@ export default function ReadScreen() {
   async function uninterested(item: ArticleListItem) {
     setArticles((prev) => prev.filter((row) => row.id !== item.id));
     await markUninterested(db, item.id);
-    setTopics(await listTopics(db));
-    setArticles(
-      await listArticles(db, filter === SAVED ? { saved: true } : { topic: filter }),
-    );
+    await loadFeed();
   }
 
   return (
@@ -255,7 +286,12 @@ export default function ReadScreen() {
         <Chip label="Hepsi" active={filter === null} onPress={() => setFilter(null)} />
         <Chip label="Kaydedilenler" active={filter === SAVED} onPress={() => setFilter(SAVED)} />
         {topics.map((t) => (
-          <Chip key={t.id} label={t.label} active={filter === t.id} onPress={() => setFilter(t.id)} />
+          <Chip
+            key={t.id}
+            label={t.label}
+            active={filter === t.id}
+            onPress={() => setFilter((current) => (current === t.id ? null : t.id))}
+          />
         ))}
       </ScrollView>
 
@@ -269,20 +305,28 @@ export default function ReadScreen() {
       />
 
       <FlatList
+        ref={listRef}
         style={styles.feed}
         data={articles}
+        extraData={filter}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.list}
         ListEmptyComponent={
-          <EmptyState
-            icon="newspaper-outline"
-            title={filter === SAVED ? 'Kayıtlı yazı yok' : 'Henüz okuma yok'}
-            body={
-              filter === SAVED
-                ? 'Bir yazıyı açıp yer imi simgesine bas.'
-                : "Wi-Fi'ye bağlandığında ilgi alanlarına göre yeni yazılar eklenecek."
-            }
-          />
+          filter === SAVED ? (
+            <EmptyState
+              icon="bookmark-outline"
+              title="Kayıtlı yazı yok"
+              body="Bir yazıyı açıp yer imi simgesine bas."
+            />
+          ) : filter ? (
+            <EmptyState
+              icon="newspaper-outline"
+              title="Bu etikette yazı yok"
+              body="Hepsi, bütün yazıları geri getirir."
+            />
+          ) : !ready ? (
+            <ActivityIndicator color={colors.accent} style={styles.loading} />
+          ) : null
         }
         renderItem={({ item }) => (
           <ArticleRow
@@ -312,6 +356,7 @@ const styles = StyleSheet.create({
   chipLabel: { fontSize: 14, color: colors.text },
   chipLabelActive: { color: '#fff', fontWeight: '600' },
   feed: { flex: 1 },
+  loading: { marginTop: space.xl },
   list: { paddingHorizontal: space.lg, paddingBottom: space.xxl },
   suggest: {
     backgroundColor: colors.surface,

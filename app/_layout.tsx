@@ -29,7 +29,12 @@ Notifications.setNotificationHandler({
 async function initDb(db: SQLiteDatabase) {
   await migrate(db);
   await seedCorpus(db);
-  await seedCatalog(db);
+  // The catalog is extra. A failure here must not leave Okuma with no pack.
+  try {
+    await seedCatalog(db);
+  } catch {
+    // Corpus articles are already committed.
+  }
 }
 
 function Loading() {

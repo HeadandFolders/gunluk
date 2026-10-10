@@ -22,7 +22,6 @@ export default function ArticleScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const db = useDb();
   const [item, setItem] = useState<ArticleDetail | null>(null);
-  const [showFull, setShowFull] = useState(false);
   const liking = useRef(false);
 
   useEffect(() => {
@@ -70,46 +69,38 @@ export default function ArticleScreen() {
       <Text style={[type.title, styles.title]}>{item.title}</Text>
       {item.author ? <Text style={type.caption}>{item.author}</Text> : null}
 
-      <SectionLabel>Okuma parçaları</SectionLabel>
-      {item.excerpts.map((e, i) => (
-        <Card key={e.id} style={styles.excerpt}>
-          <View style={styles.excerptHeader}>
-            <Text style={type.label}>
-              {i + 1} / {item.excerpts.length}
-            </Text>
-            <LevelBadge level={e.difficulty} />
-          </View>
-          <GlossText text={e.text} textStyle={type.editor} />
-          {e.hard.length ? (
-            <View style={styles.words}>
-              <Text style={[type.label, { width: '100%' }]}>Zor kelimeler</Text>
-              {e.hard.map((w) => (
-                <View key={w} style={styles.word}>
-                  <Text style={styles.wordLabel}>{w}</Text>
-                  {glossLabel(w) ? <Text style={styles.wordEn}>{glossLabel(w)}</Text> : null}
-                </View>
-              ))}
-            </View>
-          ) : null}
-        </Card>
-      ))}
-
-      {item.rawText ? (
+      {item.excerpts.length ? (
         <>
-          <Pressable onPress={() => setShowFull((v) => !v)} style={styles.toggle}>
-            <Ionicons
-              name={showFull ? 'chevron-up' : 'chevron-down'}
-              size={18}
-              color={colors.accent}
-            />
-            <Text style={styles.toggleLabel}>{showFull ? 'Metni gizle' : 'Tamamını oku'}</Text>
-          </Pressable>
-          {showFull ? (
-            <View style={styles.full}>
-              <GlossText text={item.rawText} textStyle={type.body} />
-            </View>
-          ) : null}
+          <SectionLabel>Okuma parçaları</SectionLabel>
+          {item.excerpts.map((e, i) => (
+            <Card key={e.id} style={styles.excerpt}>
+              <View style={styles.excerptHeader}>
+                <Text style={type.label}>
+                  {i + 1} / {item.excerpts.length}
+                </Text>
+                <LevelBadge level={e.difficulty} />
+              </View>
+              <GlossText text={e.text} textStyle={type.editor} />
+              {e.hard.length ? (
+                <View style={styles.words}>
+                  <Text style={[type.label, { width: '100%' }]}>Zor kelimeler</Text>
+                  {e.hard.map((w) => (
+                    <View key={w} style={styles.word}>
+                      <Text style={styles.wordLabel}>{w}</Text>
+                      {glossLabel(w) ? <Text style={styles.wordEn}>{glossLabel(w)}</Text> : null}
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+            </Card>
+          ))}
         </>
+      ) : null}
+
+      {(item.rawText?.trim() || item.summary?.trim()) ? (
+        <View style={styles.full}>
+          <GlossText text={item.rawText?.trim() || item.summary || ''} textStyle={type.body} />
+        </View>
       ) : null}
 
       <View style={styles.actions}>

@@ -14,6 +14,7 @@ import type { Entry, Prompt } from '../../src/db/schema';
 import { formatDateTr } from '../../src/lib/turkish';
 import { Button, Card, SectionLabel } from '../../src/ui/components';
 import { colors, radius, space, type } from '../../src/ui/theme';
+import { VocabTutor } from '../../src/vocab/Tutor';
 
 function QuestionCard({
   item,
@@ -96,9 +97,10 @@ export default function TodayScreen() {
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.content}>
+    <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <Text style={type.caption}>{formatDateTr(Date.now())}</Text>
-      <Text style={[type.title, { marginTop: space.xs }]}>Bugün ne yazacaksın?</Text>
+      <VocabTutor />
+      <Text style={[type.title, { marginTop: space.xl }]}>Bugün ne yazacaksın?</Text>
 
       <View style={styles.block}>
         <SectionLabel>Günün soruları</SectionLabel>

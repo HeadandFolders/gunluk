@@ -8,6 +8,11 @@ import { feedItems, flatten, toEntry, type FeedEntry } from '../corpus/extract';
 import { newId } from '../lib/id';
 
 const AGENT = 'scour';
+
+/** Threads, Instagram, and X are not feed sources. */
+function isSocialSource(id: string): boolean {
+  return id === 'social' || id.startsWith('social:');
+}
 const FETCH_TIMEOUT_MS = 20000;
 const MAX_PER_SOURCE = 8;
 /** Feeds are fetched a few at a time: a phone on home Wi-Fi is not a build server. */
@@ -36,7 +41,9 @@ export interface ScourResult {
  */
 export async function scourFeeds(db: Db, signal?: AbortSignal): Promise<ScourResult> {
   const startedAt = Date.now();
-  const sources = await db.select().from(source).where(eq(source.active, true));
+  const sources = (await db.select().from(source).where(eq(source.active, true))).filter(
+    (row) => !isSocialSource(row.id),
+  );
 
   let added = 0;
   let failed = 0;

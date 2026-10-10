@@ -17,3 +17,13 @@ export async function isUnmetered(): Promise<boolean> {
     return false;
   }
 }
+
+/** Any connection, including cellular. Lesson text is prepared on Wi-Fi; corrections may use this. */
+export async function isOnline(): Promise<boolean> {
+  try {
+    const state = await Network.getNetworkStateAsync();
+    return state.isConnected === true && state.isInternetReachable !== false;
+  } catch {
+    return false;
+  }
+}

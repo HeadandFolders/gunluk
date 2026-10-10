@@ -15,7 +15,9 @@ export type SourceRow = {
 
 export async function listSources(db: Db): Promise<SourceRow[]> {
   const rows = await db.select().from(source).orderBy(asc(source.title));
-  return rows.map((row) => ({
+  return rows
+    .filter((row) => row.id !== 'social' && !row.id.startsWith('social:'))
+    .map((row) => ({
     id: row.id,
     title: row.title,
     feedUrl: row.feedUrl,
