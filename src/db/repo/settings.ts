@@ -3,12 +3,14 @@ import * as SecureStore from 'expo-secure-store';
 
 import type { Db } from '../client';
 import { DEFAULT_GEMINI_MODEL } from '../../llm/gemini';
+import { GEMINI_CHAT_URL } from '../../llm/providers';
 import { setting } from '../schema';
 
 export const SETTING_KEYS = {
   llmBaseUrl: 'llm_base_url',
   llmModel: 'llm_model',
   deepModel: 'deep_model',
+  deepBaseUrl: 'deep_base_url',
   deepLanBaseUrl: 'deep_lan_base_url',
   deepLanModel: 'deep_lan_model',
 } as const;
@@ -43,6 +45,7 @@ export const DEFAULTS = {
   [SETTING_KEYS.llmBaseUrl]: DEFAULT_LLM_BASE_URL,
   [SETTING_KEYS.llmModel]: DEFAULT_LLM_MODEL,
   [SETTING_KEYS.deepModel]: DEFAULT_GEMINI_MODEL,
+  [SETTING_KEYS.deepBaseUrl]: GEMINI_CHAT_URL,
   [SETTING_KEYS.deepLanBaseUrl]: '',
   [SETTING_KEYS.deepLanModel]: DEFAULT_DEEP_LAN_MODEL,
 } as const;

@@ -96,12 +96,14 @@ export const vocabItem = sqliteTable(
     surfaceForm: text('surface_form'),
     gloss: text('gloss'),
     firstSeenEntryId: text('first_seen_entry_id'),
-    source: text('source', { enum: ['correction', 'article', 'manual'] })
+    source: text('source', { enum: ['correction', 'article', 'manual', 'lesson'] })
       .notNull()
       .default('manual'),
     timesSeen: integer('times_seen').notNull().default(0),
     timesWrong: integer('times_wrong').notNull().default(0),
     nextReviewAt: integer('next_review_at'),
+    /** When the word joined the Kelime list. Null on rows saved before this existed. */
+    createdAt: integer('created_at'),
   },
   (t) => [uniqueIndex('vocab_item_lemma_idx').on(t.lemma)],
 );
@@ -211,7 +213,11 @@ export const setting = sqliteTable('setting', {
   value: text('value'),
 });
 
-/** A link the user shared in. The page itself is never shown; only its Turkish topic is. */
+/**
+ * A link the user shared in. The page itself is never shown.
+ * Done rows, newest first and capped at five, are the memory for Okuma
+ * and for the Gemini pass that fetches similar Turkish articles.
+ */
 export const shareSignal = sqliteTable(
   'share_signal',
   {
@@ -222,6 +228,14 @@ export const shareSignal = sqliteTable(
       .default('pending'),
     errorText: text('error_text'),
     createdAt: integer('created_at').notNull(),
+    title: text('title'),
+    /** A few hundred characters of the page, kept for the Gemini prompt. */
+    excerpt: text('excerpt'),
+    /** Turkish search phrase. Older than the latest five no longer lift the feed. */
+    queryTr: text('query_tr'),
+    topicId: text('topic_id'),
+    /** Set once the mapped topic's weight has been raised for this URL. */
+    weightRaised: integer('weight_raised', { mode: 'boolean' }).notNull().default(false),
   },
   (t) => [uniqueIndex('share_signal_url_idx').on(t.url)],
 );

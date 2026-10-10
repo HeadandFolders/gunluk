@@ -6,6 +6,7 @@ import { budgetOpen, centsForTokens } from '../db/repo/budget';
 import { effectiveSetting, getDeepApiKey, getSetting, SETTING_KEYS } from '../db/repo/settings';
 import { lanReachable } from '../llm/deep';
 import { DEFAULT_GEMINI_MODEL } from '../llm/gemini';
+import { chatCompletionsBase, isGeminiBase } from '../llm/providers';
 import { LlmError } from '../llm/types';
 
 export type Recognition = {
@@ -32,9 +33,16 @@ export async function recognizeImage(db: Db, uri: string): Promise<Recognition> 
   const key = await getDeepApiKey();
 
   if (key) {
-    const model = effectiveSetting(SETTING_KEYS.deepModel, await getSetting(db, SETTING_KEYS.deepModel)) || DEFAULT_GEMINI_MODEL;
+    const model =
+      effectiveSetting(SETTING_KEYS.deepModel, await getSetting(db, SETTING_KEYS.deepModel)) ||
+      DEFAULT_GEMINI_MODEL;
+    const baseUrl = chatCompletionsBase(
+      effectiveSetting(SETTING_KEYS.deepBaseUrl, await getSetting(db, SETTING_KEYS.deepBaseUrl)),
+    );
     const startedAt = Date.now();
-    const read = await geminiVision(key, model, mime, base64);
+    const read = isGeminiBase(baseUrl)
+      ? await geminiVision(key, model, mime, base64)
+      : await cloudVision(baseUrl, key, model, mime, base64);
     await recordAgentRun(db, {
       agent: 'ocr',
       startedAt,
@@ -44,7 +52,7 @@ export async function recognizeImage(db: Db, uri: string): Promise<Recognition> 
       errorText: read.text ? null : 'Metin okunamadı.',
     });
     if (!read.text) throw new LlmError('Yazı okunamadı. Metni kendin yazabilirsin.', 'parse');
-    return { text: read.text, provider: 'gemini', model };
+    return { text: read.text, provider: isGeminiBase(baseUrl) ? 'gemini' : 'cloud', model };
   }
 
   const lanUrl = (await getSetting(db, SETTING_KEYS.deepLanBaseUrl))?.trim() ?? '';
@@ -56,7 +64,7 @@ export async function recognizeImage(db: Db, uri: string): Promise<Recognition> 
   }
 
   throw new LlmError(
-    'Yazıyı okumak için Ayarlar’dan bir Gemini anahtarı gerekir. Metni kendin yazabilirsin.',
+    'Yazıyı okumak için Ayarlar’dan bir API anahtarı gerekir. Metni kendin yazabilirsin.',
     'config',
   );
 }
@@ -86,10 +94,10 @@ async function geminiVision(
       }),
     });
   } catch {
-    throw new LlmError('Gemini’ye ulaşılamadı.', 'network');
+    throw new LlmError('Modele ulaşılamadı.', 'network');
   }
-  if (res.status === 401 || res.status === 403) throw new LlmError('Gemini anahtarı kabul edilmedi.', 'auth');
-  if (!res.ok) throw new LlmError('Gemini yazıyı okuyamadı.', 'protocol');
+  if (res.status === 401 || res.status === 403) throw new LlmError('API anahtarı kabul edilmedi.', 'auth');
+  if (!res.ok) throw new LlmError('Model yazıyı okuyamadı.', 'protocol');
 
   const body = (await res.json()) as {
     candidates?: { content?: { parts?: { text?: string }[] } }[];
@@ -102,13 +110,52 @@ async function geminiVision(
   return { text, tokens: body.usageMetadata?.totalTokenCount ?? 0 };
 }
 
+async function cloudVision(
+  baseUrl: string,
+  apiKey: string,
+  model: string,
+  mime: string,
+  base64: string,
+): Promise<{ text: string; tokens: number }> {
+  const text = await postVision(
+    `${baseUrl.replace(/\/+$/, '')}/chat/completions`,
+    model,
+    mime,
+    base64,
+    { Authorization: `Bearer ${apiKey}` },
+    'Modele ulaşılamadı.',
+    'Model yazıyı okuyamadı.',
+  );
+  return { text, tokens: 0 };
+}
+
 async function lanVision(baseUrl: string, model: string, mime: string, base64: string): Promise<string> {
   const base = baseUrl.replace(/\/+$/, '');
+  return postVision(
+    `${base}/chat/completions`,
+    model,
+    mime,
+    base64,
+    {},
+    'Bilgisayara ulaşılamadı.',
+    'Bilgisayar yazıyı okuyamadı.',
+  );
+}
+
+async function postVision(
+  url: string,
+  model: string,
+  mime: string,
+  base64: string,
+  headers: Record<string, string>,
+  networkMessage: string,
+  protocolMessage: string,
+): Promise<string> {
   let res: Response;
   try {
-    res = await fetch(`${base}/chat/completions`, {
+    res = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...headers },
       body: JSON.stringify({
         model,
         temperature: 0,
@@ -125,9 +172,15 @@ async function lanVision(baseUrl: string, model: string, mime: string, base64: s
       }),
     });
   } catch {
-    throw new LlmError('Bilgisayara ulaşılamadı.', 'network');
+    throw new LlmError(networkMessage, 'network');
   }
-  if (!res.ok) throw new LlmError('Bilgisayar yazıyı okuyamadı.', 'protocol');
-  const body = (await res.json()) as { choices?: { message?: { content?: string } }[] };
-  return body.choices?.[0]?.message?.content?.trim() ?? '';
+  if (res.status === 401 || res.status === 403) throw new LlmError('API anahtarı kabul edilmedi.', 'auth');
+  if (!res.ok) throw new LlmError(protocolMessage, 'protocol');
+  const body = (await res.json()) as {
+    choices?: { message?: { content?: string | { text?: string }[] } }[];
+  };
+  const content = body.choices?.[0]?.message?.content;
+  if (typeof content === 'string') return content.trim();
+  if (Array.isArray(content)) return content.map((part) => part.text ?? '').join('').trim();
+  return '';
 }

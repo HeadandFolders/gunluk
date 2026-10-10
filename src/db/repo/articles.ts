@@ -175,8 +175,18 @@ export async function toggleLike(db: Db, id: string): Promise<boolean> {
 
 /** How much one "uninterested" swipe lowers that topic's recommender weight. */
 const UNINTERESTED_STEP = 0.1;
-/** How much one like raises that topic's recommender weight. */
+/** How much one like, or one accepted share, raises that topic's recommender weight. */
 const LIKE_STEP = 0.1;
+
+/** Raise a topic once. Sharing the same URL again does not call this. */
+export async function raiseTopicWeight(db: Db, topicId: string): Promise<void> {
+  await db
+    .update(interest)
+    .set({
+      weight: sql`MIN(${WEIGHT_CEILING}, ${interest.weight} + ${LIKE_STEP})`,
+    })
+    .where(eq(interest.topicId, topicId));
+}
 const WEIGHT_FLOOR = 0.05;
 /** Headroom above the strongest seed weight (1.0) so likes can still reorder topics. */
 const WEIGHT_CEILING = 1.5;

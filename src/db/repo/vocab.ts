@@ -1,9 +1,9 @@
-import { and, asc, eq, gt, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
 
 import { newId } from '../../lib/id';
 import { lowerTr } from '../../lib/turkish';
 import type { Db } from '../client';
-import { vocabItem } from '../schema';
+import { vocabItem, vocabLesson } from '../schema';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Days until the next review after each "I know this" swipe. */
@@ -13,7 +13,7 @@ export type VocabCard = {
   id: string;
   phrase: string;
   gloss: string;
-  source: 'correction' | 'article' | 'manual';
+  source: 'correction' | 'article' | 'manual' | 'lesson';
   timesSeen: number;
 };
 
@@ -54,6 +54,7 @@ export async function saveGloss(
       source: 'article',
       timesSeen: 0,
       nextReviewAt: now,
+      createdAt: now,
     })
     .onConflictDoUpdate({
       target: vocabItem.lemma,
@@ -72,6 +73,7 @@ export async function addPhrase(db: Db, phrase: string, gloss: string): Promise<
   const lemma = lowerTr(form);
   if (lemma.length < 1 || meaning.length < 1) return false;
 
+  const now = Date.now();
   await db
     .insert(vocabItem)
     .values({
@@ -81,7 +83,8 @@ export async function addPhrase(db: Db, phrase: string, gloss: string): Promise<
       gloss: meaning,
       source: 'manual',
       timesSeen: 0,
-      nextReviewAt: Date.now(),
+      nextReviewAt: now,
+      createdAt: now,
     })
     .onConflictDoUpdate({
       target: vocabItem.lemma,
@@ -89,10 +92,54 @@ export async function addPhrase(db: Db, phrase: string, gloss: string): Promise<
         surfaceForm: form,
         gloss: meaning,
         source: 'manual',
-        nextReviewAt: Date.now(),
+        nextReviewAt: now,
       },
     });
   return true;
+}
+
+/**
+ * Puts a Günün kelimesi into the Kelime list. A word already saved there
+ * keeps its gloss and review date.
+ */
+export async function rememberLessonWord(
+  db: Db,
+  word: string,
+  gloss: string,
+  createdAt: number,
+): Promise<void> {
+  const form = word.trim().replace(/\s+/g, ' ');
+  const meaning = gloss.trim().replace(/\s+/g, ' ');
+  const lemma = lowerTr(form);
+  if (!lemma || !meaning) return;
+
+  await db
+    .insert(vocabItem)
+    .values({
+      id: newId(),
+      lemma,
+      surfaceForm: form,
+      gloss: meaning,
+      source: 'lesson',
+      timesSeen: 0,
+      nextReviewAt: Date.now(),
+      createdAt,
+    })
+    .onConflictDoNothing({ target: vocabItem.lemma });
+}
+
+/** Copies daily-lesson words that are not yet in the Kelime list. */
+export async function syncLessonWords(db: Db): Promise<void> {
+  const lessons = await db
+    .select({
+      word: vocabLesson.word,
+      gloss: vocabLesson.englishMeaning,
+      createdAt: vocabLesson.createdAt,
+    })
+    .from(vocabLesson);
+  for (const lesson of lessons) {
+    await rememberLessonWord(db, lesson.word, lesson.gloss, lesson.createdAt);
+  }
 }
 
 /** Words and phrases that are due, including ones never reviewed. */
@@ -106,7 +153,7 @@ export async function listDueVocab(db: Db): Promise<VocabCard[]> {
         or(isNull(vocabItem.nextReviewAt), lte(vocabItem.nextReviewAt, Date.now())),
       ),
     )
-    .orderBy(asc(vocabItem.nextReviewAt));
+    .orderBy(desc(vocabItem.createdAt), desc(vocabItem.id));
 
   return rows.flatMap((row) => {
     const gloss = row.gloss?.trim();
@@ -164,6 +211,7 @@ export async function rememberCorrection(
       source: 'correction',
       timesSeen: 0,
       nextReviewAt: now,
+      createdAt: now,
     })
     .onConflictDoUpdate({
       target: vocabItem.lemma,

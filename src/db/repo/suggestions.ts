@@ -3,7 +3,7 @@ import { desc, eq } from 'drizzle-orm';
 import { newId } from '../../lib/id';
 import { foldTr } from '../../lib/turkish';
 import type { Db } from '../client';
-import { interest } from '../schema';
+import { interest, shareSignal } from '../schema';
 
 /** High enough to outrank seeded topics once a Turkish article matches. */
 const USER_WEIGHT = 1.4;
@@ -33,12 +33,50 @@ export async function listSuggestions(db: Db): Promise<Suggestion[]> {
     .map((row) => ({ id: row.id, label: row.label, queryTr: row.queryTr }));
 }
 
-/** Turkish phrases that should pull matching articles forward. */
+/** How many recent shares still move the feed and the Gemini prompt. */
+export const ACTIVE_SHARE_COUNT = 5;
+
+export type ActiveShare = {
+  id: string;
+  url: string;
+  title: string | null;
+  excerpt: string | null;
+  queryTr: string | null;
+  topicId: string | null;
+  createdAt: number;
+};
+
+/** Newest done shares. Pending and error rows stay outside this window. */
+export async function latestDoneShares(db: Db, limit = ACTIVE_SHARE_COUNT): Promise<ActiveShare[]> {
+  const rows = await db
+    .select({
+      id: shareSignal.id,
+      url: shareSignal.url,
+      title: shareSignal.title,
+      excerpt: shareSignal.excerpt,
+      queryTr: shareSignal.queryTr,
+      topicId: shareSignal.topicId,
+      createdAt: shareSignal.createdAt,
+    })
+    .from(shareSignal)
+    .where(eq(shareSignal.status, 'done'))
+    .orderBy(desc(shareSignal.createdAt))
+    .limit(limit);
+  return rows;
+}
+
+/** Turkish phrases of the latest done shares. Older phrases no longer lift articles. */
 export async function suggestionQueries(db: Db): Promise<string[]> {
-  const rows = await listSuggestions(db);
+  const rows = await latestDoneShares(db);
   return rows
     .map((row) => row.queryTr?.trim() ?? '')
     .filter((query) => query.length >= 3);
+}
+
+/** Every URL the learner has shared, so a recommended article cannot be one of them. */
+export async function sharedUrls(db: Db): Promise<string[]> {
+  const rows = await db.select({ url: shareSignal.url }).from(shareSignal);
+  return rows.map((row) => row.url);
 }
 
 /** Remember a topic the user is excited about. The label is what they typed. */

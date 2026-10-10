@@ -6,12 +6,13 @@ import { recordAgentRun } from '../db/repo/agents';
 import { article, excerpt, source } from '../db/schema';
 import { feedItems, flatten, toEntry, type FeedEntry } from '../corpus/extract';
 import { newId } from '../lib/id';
+import { SHARED_READS_SOURCE } from './share-reads';
 
 const AGENT = 'scour';
 
-/** Threads, Instagram, and X are not feed sources. */
+/** Threads, Instagram, X, and share recommendations are not RSS feeds. */
 function isSocialSource(id: string): boolean {
-  return id === 'social' || id.startsWith('social:');
+  return id === 'social' || id.startsWith('social:') || id === SHARED_READS_SOURCE;
 }
 const FETCH_TIMEOUT_MS = 20000;
 const MAX_PER_SOURCE = 8;

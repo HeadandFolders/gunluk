@@ -11,8 +11,8 @@ import {
   setSetting,
   SETTING_KEYS,
 } from '../../src/db/repo/settings';
-import { GEMINI_MODEL_CHOICES } from '../../src/llm/gemini';
 import { lanReachable } from '../../src/llm/deep';
+import { CLOUD_PROVIDER_PRESETS, presetForBaseUrl } from '../../src/llm/providers';
 import { ModelBanner, useModelStatus } from '../../src/llm/ModelBanner';
 import { Button, Card, SectionLabel } from '../../src/ui/components';
 import { colors, radius, space, type } from '../../src/ui/theme';
@@ -23,7 +23,8 @@ export default function LlmSettingsScreen() {
 
   const [key, setKey] = useState('');
   const [hasKey, setHasKey] = useState(false);
-  const [deepModel, setDeepModel] = useState<string>(GEMINI_MODEL_CHOICES[0].id);
+  const [deepModel, setDeepModel] = useState('');
+  const [baseUrl, setBaseUrl] = useState('');
   const [lanUrl, setLanUrl] = useState('');
   const [lanModel, setLanModel] = useState('');
   const [lanState, setLanState] = useState<'unknown' | 'up' | 'down'>('unknown');
@@ -33,15 +34,17 @@ export default function LlmSettingsScreen() {
     useCallback(() => {
       let alive = true;
       (async () => {
-        const [stored, cloudModel, url, lan] = await Promise.all([
+        const [stored, cloudModel, cloudUrl, url, lan] = await Promise.all([
           getDeepApiKey(),
           getSetting(db, SETTING_KEYS.deepModel),
+          getSetting(db, SETTING_KEYS.deepBaseUrl),
           getSetting(db, SETTING_KEYS.deepLanBaseUrl),
           getSetting(db, SETTING_KEYS.deepLanModel),
         ]);
         if (!alive) return;
         setHasKey(Boolean(stored));
         if (cloudModel) setDeepModel(cloudModel);
+        setBaseUrl(cloudUrl ?? '');
         setLanUrl(url ?? '');
         setLanModel(lan ?? '');
       })();
@@ -57,7 +60,8 @@ export default function LlmSettingsScreen() {
       setHasKey(true);
       setKey('');
     }
-    await setSetting(db, SETTING_KEYS.deepModel, deepModel);
+    await setSetting(db, SETTING_KEYS.deepModel, deepModel.trim());
+    await setSetting(db, SETTING_KEYS.deepBaseUrl, baseUrl.trim());
     await setSetting(db, SETTING_KEYS.deepLanBaseUrl, lanUrl.trim());
     await setSetting(db, SETTING_KEYS.deepLanModel, lanModel.trim());
     setSaved(true);
@@ -97,23 +101,22 @@ export default function LlmSettingsScreen() {
       <Card>
         <Text style={type.caption}>
           Daha büyük bir model yazıyı bütün olarak okur: yanlış bağlamda
-          kullanılan kelimeleri ve doğal olmayan ifadeleri de söyler. Önce
-          Gemini’ye gider; anahtar yoksa, kota dolmuşsa veya ağ yoksa
-          bilgisayardaki modele düşer.
+          kullanılan kelimeleri ve doğal olmayan ifadeleri de söyler. Anahtarın
+          gittiği adres aşağıda. Kota dolarsa ya da ağ yoksa bilgisayardaki
+          modele düşer.
         </Text>
       </Card>
 
       <Card>
-        <Text style={type.label}>Gemini anahtarı</Text>
+        <Text style={type.label}>API anahtarı</Text>
         <Text style={[type.caption, { marginTop: space.xs }]}>
-          aistudio.google.com/apikey adresinden ücretsiz alınır. Günde 1.500
-          isteğe kadar ücretsizdir; günlük bir derin kontrol bunun çok altında
-          kalır.
+          OpenAI uyumlu herhangi bir anahtar. Aşağıdan bir servis seç, ya da
+          adres ve model adını kendin yaz.
         </Text>
         <TextInput
           value={key}
           onChangeText={setKey}
-          placeholder={hasKey ? 'Kayıtlı — değiştirmek için yeni anahtar yaz' : 'AIza…'}
+          placeholder={hasKey ? 'Kayıtlı — değiştirmek için yeni anahtar yaz' : 'API anahtarı'}
           placeholderTextColor={colors.muted}
           style={styles.input}
           autoCapitalize="none"
@@ -128,23 +131,49 @@ export default function LlmSettingsScreen() {
           </Pressable>
         ) : null}
 
-        <Text style={[type.label, { marginTop: space.lg }]}>Gemini modeli</Text>
+        <Text style={[type.label, { marginTop: space.lg }]}>Servis</Text>
         <View style={styles.choices}>
-          {GEMINI_MODEL_CHOICES.map((choice) => (
-            <Pressable
-              key={choice.id}
-              onPress={() => setDeepModel(choice.id)}
-              style={[styles.choice, deepModel === choice.id && styles.choiceOn]}
-            >
-              <Text style={[type.caption, deepModel === choice.id && styles.choiceOnLabel]}>
-                {choice.label}
-              </Text>
-            </Pressable>
-          ))}
+          {CLOUD_PROVIDER_PRESETS.map((preset) => {
+            const on = presetForBaseUrl(baseUrl)?.id === preset.id;
+            return (
+              <Pressable
+                key={preset.id}
+                onPress={() => {
+                  setBaseUrl(preset.baseUrl);
+                  setDeepModel(preset.model);
+                }}
+                style={[styles.choice, on && styles.choiceOn]}
+              >
+                <Text style={[type.caption, on && styles.choiceOnLabel]}>{preset.label}</Text>
+              </Pressable>
+            );
+          })}
         </View>
 
+        <Text style={[type.label, { marginTop: space.lg }]}>Adres</Text>
+        <TextInput
+          value={baseUrl}
+          onChangeText={setBaseUrl}
+          placeholder="https://api.groq.com/openai/v1"
+          placeholderTextColor={colors.muted}
+          style={styles.input}
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="url"
+        />
+        <Text style={[type.label, { marginTop: space.lg }]}>Model</Text>
+        <TextInput
+          value={deepModel}
+          onChangeText={setDeepModel}
+          placeholder="llama-3.3-70b-versatile"
+          placeholderTextColor={colors.muted}
+          style={styles.input}
+          autoCapitalize="none"
+          autoCorrect={false}
+        />
+
         <Text style={[type.caption, { marginTop: space.md, color: colors.muted }]}>
-          Derin kontrolde yazdığın metin Google’a gider. Günlüğün telefonda
+          Derin kontrolde yazdığın metin bu adrese gider. Günlüğün telefonda
           kalsın istersen yalnızca bilgisayar adresini doldur.
         </Text>
       </Card>

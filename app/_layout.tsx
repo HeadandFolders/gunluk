@@ -8,6 +8,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import '../src/agents/scour-task';
+import { suggestSharedReads } from '../src/agents/share-reads';
 import { acceptShare, processPendingShares } from '../src/agents/shares';
 import { ScourListener } from '../src/agents/ScourListener';
 import { useDb, DATABASE_NAME } from '../src/db/client';
@@ -53,6 +54,7 @@ function ShareListener() {
     async function take(text: string) {
       try {
         await acceptShare(db, text);
+        await suggestSharedReads(db);
       } catch {
         // The link stays pending and the Wi-Fi pass tries again.
       }
@@ -68,7 +70,9 @@ function ShareListener() {
       if (text) void take(text);
     });
     const modelSub = subscribeModel((status) => {
-      if (status.phase === 'ready') void processPendingShares(db);
+      if (status.phase === 'ready') {
+        void processPendingShares(db).then(() => suggestSharedReads(db));
+      }
     });
     return () => {
       alive = false;

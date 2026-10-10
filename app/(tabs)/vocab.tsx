@@ -19,6 +19,7 @@ import {
   listDueVocab,
   markKnown,
   scheduledVocabCount,
+  syncLessonWords,
   type VocabCard,
 } from '../../src/db/repo/vocab';
 import { EmptyState } from '../../src/ui/components';
@@ -60,6 +61,7 @@ export default function VocabScreen() {
   const [later, setLater] = useState(0);
 
   const reload = useCallback(async () => {
+    await syncLessonWords(db);
     const [due, waiting] = await Promise.all([listDueVocab(db), scheduledVocabCount(db)]);
     setCards(due);
     setLater(waiting);

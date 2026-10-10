@@ -1,5 +1,6 @@
 import type { Db } from '../db/client';
 import { refillQuestions } from './questions';
+import { suggestSharedReads } from './share-reads';
 import { processPendingShares } from './shares';
 import { fillMissingTopics } from './topics';
 import { drainVocabCorrections, prepareVocabLessons } from './vocab-lessons';
@@ -19,6 +20,7 @@ export function runWifiTasks(db: Db): Promise<void> {
     await prepareVocabLessons(db);
     await refillQuestions(db);
     await processPendingShares(db);
+    await suggestSharedReads(db);
     await fillMissingTopics(db);
   })().finally(() => {
     pending = null;

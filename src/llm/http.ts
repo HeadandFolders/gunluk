@@ -13,6 +13,8 @@ export interface HttpProviderConfig {
   forceTemperature?: number;
   /** Thinking budget for reasoning models that accept the OpenAI spelling. */
   reasoningEffort?: 'none' | 'minimal' | 'low' | 'medium' | 'high';
+  /** Extra headers. OpenRouter wants a referer; most providers ignore this. */
+  headers?: Record<string, string>;
 }
 
 /**
@@ -59,6 +61,7 @@ export function createHttpProvider(config: HttpProviderConfig): LlmProvider {
           headers: {
             'Content-Type': 'application/json',
             ...(config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : {}),
+            ...config.headers,
           },
           body: JSON.stringify(body),
           signal: req.signal,
@@ -90,10 +93,13 @@ export function createHttpProvider(config: HttpProviderConfig): LlmProvider {
           throw new LlmError('API anahtarı geçersiz. Ayarlar’dan yeniden gir.', 'auth');
         }
 
-        // Retry without the structured-output hint, which is the usual culprit
-        // when a local server 400s on an otherwise valid request.
-        if (res.status === 400 && req.jsonSchema) {
-          return createHttpProvider(config).complete({ ...req, jsonSchema: undefined });
+        // Many OpenAI-compatible hosts reject json_schema or reasoning_effort.
+        // One retry without those fields; a second 400 is a real error.
+        if (res.status === 400 && (req.jsonSchema || config.reasoningEffort)) {
+          return createHttpProvider({ ...config, reasoningEffort: undefined }).complete({
+            ...req,
+            jsonSchema: undefined,
+          });
         }
         throw new LlmError(`Model hatası (${res.status}): ${detail.slice(0, 200)}`, 'protocol');
       }

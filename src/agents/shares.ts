@@ -1,16 +1,17 @@
 import { desc, eq } from 'drizzle-orm';
 
-import { localModelReady } from '../llm/runtime';
-import { fillSuggestionQuery, turkishTopic } from './topics';
+import { raiseTopicWeight } from '../db/repo/articles';
 import type { Db } from '../db/client';
-import { addSuggestion, setSuggestionQuery } from '../db/repo/suggestions';
+import { addSuggestion } from '../db/repo/suggestions';
 import { newId } from '../lib/id';
 import { lowerTr } from '../lib/turkish';
 import { shareSignal } from '../db/schema';
+import { nameShare } from './share-topic';
+import { fillSuggestionQuery } from './topics';
 
 /**
- * A shared link or blurb. The page is not added to the feed.
- * Its subject becomes a Turkish topic so later recommendations stay in Turkish.
+ * A shared link. The page is not added to the feed.
+ * Sharing it again moves it to the front of the latest five.
  */
 export async function acceptShare(db: Db, raw: string): Promise<void> {
   const text = raw.trim();
@@ -19,54 +20,48 @@ export async function acceptShare(db: Db, raw: string): Promise<void> {
   const url = extractUrl(text);
   if (!url) {
     const suggestion = await addSuggestion(db, text);
-    // A Turkish label already works as a search phrase. Translating an English
-    // one needs the model, so failing there must not lose the topic itself.
     if (suggestion && !suggestion.queryTr) {
       await fillSuggestionQuery(db, suggestion).catch(() => undefined);
     }
     return;
   }
 
+  const now = Date.now();
   const existing = await db.select().from(shareSignal).where(eq(shareSignal.url, url)).limit(1);
-  if (existing[0]?.status === 'done') return;
   if (!existing[0]) {
     await db.insert(shareSignal).values({
       id: newId(),
       url,
       status: 'pending',
-      createdAt: Date.now(),
+      createdAt: now,
     });
-  } else if (existing[0].status === 'error') {
-    await db.update(shareSignal).set({ status: 'pending', errorText: null }).where(eq(shareSignal.id, existing[0].id));
+  } else {
+    await db
+      .update(shareSignal)
+      .set({ status: 'pending', errorText: null, createdAt: now })
+      .where(eq(shareSignal.id, existing[0].id));
   }
 
   await processPendingShares(db);
 }
 
+const weightClaims = new Set<string>();
+
 /**
- * Turns shared links into reading topics.
- *
- * Never waits for the correction model: a share has to visibly change the feed
- * straight away, so the topic comes from the page title (or the link's own slug
- * when the page will not load) and the model is only used to improve on that
- * when it happens to be loaded already.
+ * Reads pending links. The topic phrase is ready even when the on-device
+ * model is not; that model only improves the phrase when it is already loaded.
+ * A link does not create an interest row.
  */
 export async function processPendingShares(db: Db): Promise<void> {
-  const pending = await db.select().from(shareSignal).where(eq(shareSignal.status, 'pending')).limit(3);
+  const pending = await db.select().from(shareSignal).where(eq(shareSignal.status, 'pending')).limit(5);
 
   for (const row of pending) {
-    const page = await fetchPage(row.url).catch(() => null);
-    const fallback = topicFromTitle(page?.title || slugWords(row.url));
+    const page = await readSharedPage(row.url).catch(() => null);
+    const title = (page?.title || topicFromTitle(slugWords(row.url))).trim();
+    const excerpt = (page?.text || '').replace(/\s+/g, ' ').trim().slice(0, 400);
+    const fallback = topicFromTitle(title);
 
-    let phrase = fallback;
-    if (localModelReady()) {
-      const source = [page?.title, page?.text].filter(Boolean).join('\n');
-      if (source) {
-        phrase = await turkishTopic(db, source).catch(() => fallback);
-      }
-    }
-
-    if (!phrase) {
+    if (!fallback) {
       await db
         .update(shareSignal)
         .set({ status: 'error', errorText: 'Bağlantıdan konu çıkarılamadı.' })
@@ -74,9 +69,25 @@ export async function processPendingShares(db: Db): Promise<void> {
       continue;
     }
 
-    const suggestion = await addSuggestion(db, phrase);
-    if (suggestion) await setSuggestionQuery(db, suggestion.id, phrase);
-    await db.update(shareSignal).set({ status: 'done', errorText: null }).where(eq(shareSignal.id, row.id));
+    const named = await nameShare(db, title, excerpt, fallback);
+    const phrase = named.phrase.trim() || fallback;
+    if (named.topicId && !row.weightRaised && !weightClaims.has(row.id)) {
+      weightClaims.add(row.id);
+      await raiseTopicWeight(db, named.topicId);
+    }
+
+    await db
+      .update(shareSignal)
+      .set({
+        status: 'done',
+        errorText: null,
+        title: title.slice(0, 200),
+        excerpt,
+        queryTr: phrase.slice(0, 80),
+        topicId: named.topicId ?? row.topicId,
+        weightRaised: row.weightRaised || Boolean(named.topicId),
+      })
+      .where(eq(shareSignal.id, row.id));
   }
 }
 
@@ -150,7 +161,7 @@ export async function listShares(db: Db): Promise<ShareRow[]> {
 export async function retryShare(db: Db, id: string): Promise<void> {
   await db
     .update(shareSignal)
-    .set({ status: 'pending', errorText: null })
+    .set({ status: 'pending', errorText: null, createdAt: Date.now() })
     .where(eq(shareSignal.id, id));
   await processPendingShares(db);
 }
@@ -172,7 +183,7 @@ function extractUrl(text: string): string | null {
   }
 }
 
-async function fetchPage(url: string): Promise<{ title: string; text: string }> {
+export async function readSharedPage(url: string): Promise<{ title: string; text: string }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 12000);
   try {

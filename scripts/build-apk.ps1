@@ -45,8 +45,9 @@ robocopy $project $BuildRoot /MIR /NFL /NDL /NJH /NJS /NP /R:2 /W:2 `
       (Join-Path $project 'android\.gradle') .cxx | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "robocopy failed ($LASTEXITCODE)" }
 # Libraries build into node_modules/<pkg>/android/build, so never purge here.
+# .gradle holds lock files a running daemon keeps open. The mirror does not need them.
 robocopy (Join-Path $project 'node_modules') (Join-Path $BuildRoot 'node_modules') /E `
-  /NFL /NDL /NJH /NJS /NP /R:2 /W:2 /XD .cxx | Out-Null
+  /NFL /NDL /NJH /NJS /NP /R:2 /W:2 /XD .cxx .gradle | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "robocopy failed ($LASTEXITCODE)" }
 
 Set-Content (Join-Path $BuildRoot 'android\local.properties') `

@@ -44,11 +44,15 @@ export function VocabTutor() {
     useCallback(() => {
       let active = true;
       void (async () => {
-        await reload();
-        if (!active) return;
-        await drainVocabCorrections(db);
-        if (!active) return;
-        await reload();
+        try {
+          await reload();
+          if (!active) return;
+          await drainVocabCorrections(db);
+          if (!active) return;
+          await reload();
+        } catch {
+          if (active) setLessons((prev) => prev ?? []);
+        }
       })();
       return () => {
         active = false;
@@ -492,4 +496,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: space.xs,
   },
+  knownLabel: { color: '#fff', fontSize: 13, fontWeight: '600', textAlign: 'center' },
 });

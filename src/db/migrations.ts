@@ -258,6 +258,22 @@ const MIGRATIONS: string[] = [
   CREATE UNIQUE INDEX vocab_lesson_lemma_idx ON vocab_lesson (lemma);
   CREATE INDEX vocab_lesson_queue_idx ON vocab_lesson (correction_status, submitted_at);
   `,
+
+  // 009 — when a word joined the Kelime list, so the feed can open newest first.
+  `
+  ALTER TABLE vocab_item ADD COLUMN created_at INTEGER;
+  `,
+
+  // 010 — a shared page remembers its title, a short excerpt, the Turkish
+  // phrase, and the topic whose weight it already raised. The latest five
+  // done rows are the only shares the feed and Gemini see.
+  `
+  ALTER TABLE share_signal ADD COLUMN title TEXT;
+  ALTER TABLE share_signal ADD COLUMN excerpt TEXT;
+  ALTER TABLE share_signal ADD COLUMN query_tr TEXT;
+  ALTER TABLE share_signal ADD COLUMN topic_id TEXT;
+  ALTER TABLE share_signal ADD COLUMN weight_raised INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 export async function migrate(db: SQLiteDatabase): Promise<void> {

@@ -3,6 +3,7 @@ import { and, asc, eq, gt, inArray, notInArray, or } from 'drizzle-orm';
 import { newId } from '../../lib/id';
 import { lowerTr } from '../../lib/turkish';
 import type { Db } from '../client';
+import { rememberLessonWord } from './vocab';
 import { vocabItem, vocabLesson } from '../schema';
 
 export type LessonStatus = (typeof vocabLesson.$inferSelect)['status'];
@@ -116,38 +117,46 @@ export async function lemmasToAvoid(db: Db): Promise<Set<string>> {
  */
 export async function insertLessons(db: Db, batchDate: string, drafts: LessonDraft[]): Promise<number> {
   const avoid = await lemmasToAvoid(db);
-  const existing = await countByDate(db, batchDate);
-  let position = existing;
   let saved = 0;
 
   for (const draft of drafts) {
-    if (position >= DAILY_CAP) break;
+    const existing = await countByDate(db, batchDate);
+    if (existing >= DAILY_CAP) break;
     const word = draft.word.trim().replace(/\s+/g, ' ');
     const lemma = lessonLemma(word);
     if (!word || !lemma || avoid.has(lemma)) continue;
 
-    await db.insert(vocabLesson).values({
-      id: newId(),
-      word,
-      lemma,
-      partOfSpeech: draft.partOfSpeech,
-      englishMeaning: draft.englishMeaning.trim(),
-      bilingualExplanation: draft.bilingualExplanation.trim(),
-      pronunciation: draft.pronunciation?.trim() || null,
-      exampleTurkish: draft.exampleTurkish.trim(),
-      exampleEnglish: draft.exampleEnglish.trim(),
-      challengePrompt: draft.challengePrompt.trim(),
-      referenceAnswer: draft.referenceAnswer.trim(),
-      correctionGuidance: draft.correctionGuidance?.trim() || null,
-      createdAt: Date.now(),
-      batchDate,
-      position,
-      status: 'new',
-      correctionStatus: 'not_submitted',
-      retryCount: 0,
-    });
+    try {
+      await db.insert(vocabLesson).values({
+        id: newId(),
+        word,
+        lemma,
+        partOfSpeech: draft.partOfSpeech,
+        englishMeaning: draft.englishMeaning.trim(),
+        bilingualExplanation: draft.bilingualExplanation.trim(),
+        pronunciation: draft.pronunciation?.trim() || null,
+        exampleTurkish: draft.exampleTurkish.trim(),
+        exampleEnglish: draft.exampleEnglish.trim(),
+        challengePrompt: draft.challengePrompt.trim(),
+        referenceAnswer: draft.referenceAnswer.trim(),
+        correctionGuidance: draft.correctionGuidance?.trim() || null,
+        createdAt: Date.now(),
+        batchDate,
+        position: existing,
+        status: 'new',
+        correctionStatus: 'not_submitted',
+        retryCount: 0,
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '';
+      if (/unique|constraint/i.test(message)) {
+        avoid.add(lemma);
+        continue;
+      }
+      throw err;
+    }
+    await rememberLessonWord(db, word, draft.englishMeaning, Date.now());
     avoid.add(lemma);
-    position += 1;
     saved += 1;
   }
 
@@ -168,7 +177,7 @@ export async function saveDraft(db: Db, id: string, answer: string): Promise<voi
       status: 'in_progress',
       lastReviewedAt: Date.now(),
     })
-    .where(eq(vocabLesson.id, id));
+    .where(and(eq(vocabLesson.id, id), inArray(vocabLesson.status, ['new', 'in_progress'])));
 }
 
 /**

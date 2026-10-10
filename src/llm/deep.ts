@@ -5,8 +5,8 @@ import {
   getSetting,
   SETTING_KEYS,
 } from '../db/repo/settings';
-import { createGeminiProvider } from './gemini';
 import { createHttpProvider } from './http';
+import { createCloudProvider } from './providers';
 import { LlmError, type LlmProvider } from './types';
 
 /** Long enough for a sleeping desktop to answer, short enough not to stall the button. */
@@ -17,9 +17,8 @@ export type DeepRoute = 'cloud' | 'lan' | 'none';
 /**
  * Where a deep correction would go if asked right now.
  *
- * Gemini is first because it is the only tier strong enough to judge word
- * choice reliably. The desktop is the fallback for the two cases Gemini cannot
- * cover: no connection to it, or the free quota spent for the day.
+ * A saved cloud key is tried first. The desktop is the fallback when that
+ * host refuses the key, the quota is spent, or the phone is offline.
  */
 export async function resolveDeepRoute(db: Db): Promise<DeepRoute> {
   if (await getDeepApiKey()) return 'cloud';
@@ -30,14 +29,19 @@ export async function resolveDeepRoute(db: Db): Promise<DeepRoute> {
 
 async function providerFor(db: Db, route: Exclude<DeepRoute, 'none'>): Promise<LlmProvider> {
   if (route === 'cloud') {
-    const [key, model] = await Promise.all([
+    const [key, model, baseUrl] = await Promise.all([
       getDeepApiKey(),
       getSetting(db, SETTING_KEYS.deepModel),
+      getSetting(db, SETTING_KEYS.deepBaseUrl),
     ]);
-    if (!key) throw new LlmError('Gemini anahtarı yok.', 'config');
-    return createGeminiProvider({
+    if (!key) throw new LlmError('API anahtarı yok.', 'config');
+    if (baseUrl?.includes('{account_id}')) {
+      throw new LlmError('Adresteki {account_id} kısmını kendi hesap numaranla değiştir.', 'config');
+    }
+    return createCloudProvider({
       apiKey: key,
       model: effectiveSetting(SETTING_KEYS.deepModel, model),
+      baseUrl: effectiveSetting(SETTING_KEYS.deepBaseUrl, baseUrl),
     });
   }
 
@@ -89,7 +93,7 @@ export async function withDeepProvider<T>(
   }
   if (last instanceof LlmError) throw last;
   throw new LlmError(
-    'Derin kontrol için Ayarlar’dan bir Gemini anahtarı ya da bilgisayar adresi gir.',
+    'Derin kontrol için Ayarlar’dan bir API anahtarı ya da bilgisayar adresi gir.',
     'config',
   );
 }
