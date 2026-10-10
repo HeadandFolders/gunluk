@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 
 import { applyAccepted, toSegments, type LocatedItem } from '../../src/correct/align';
-import { correctEntry } from '../../src/correct/pipeline';
+import { correctEntry, deepCorrectEntry } from '../../src/correct/pipeline';
 import { CATEGORY_INFO, SEVERITY_LABEL, type Severity } from '../../src/correct/taxonomy';
 import { useDb } from '../../src/db/client';
 import {
@@ -19,12 +19,15 @@ import {
   setItemAccepted,
   type Correction,
 } from '../../src/db/repo/corrections';
-import { getEntry } from '../../src/db/repo/entries';
+import { getEntry, updateEntryBody } from '../../src/db/repo/entries';
+import { rememberCorrection } from '../../src/db/repo/vocab';
 import type { CorrectionItem } from '../../src/db/schema';
+import { resolveDeepRoute, type DeepRoute } from '../../src/llm/deep';
+import { ModelBanner, useModelStatus } from '../../src/llm/ModelBanner';
+import { getModelStatus } from '../../src/llm/runtime';
 import { LlmError } from '../../src/llm/types';
 import { Button, Card, EmptyState, SectionLabel } from '../../src/ui/components';
 import { colors, radius, space, type } from '../../src/ui/theme';
-import { useFocusEffect } from 'expo-router';
 
 function asLocated(item: CorrectionItem): LocatedItem & { accepted: boolean | null } {
   return {
@@ -47,8 +50,11 @@ export default function CorrectionScreen() {
   const [head, setHead] = useState<Correction | null>(null);
   const [items, setItems] = useState<CorrectionItem[]>([]);
   const [busy, setBusy] = useState(false);
+  const [deepBusy, setDeepBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dropped, setDropped] = useState(0);
+  const [deepRoute, setDeepRoute] = useState<DeepRoute>('none');
+  const model = useModelStatus();
 
   const load = useCallback(async () => {
     const entry = await getEntry(db, entryId);
@@ -61,7 +67,10 @@ export default function CorrectionScreen() {
   useFocusEffect(
     useCallback(() => {
       load();
-    }, [load]),
+      // Probing on focus keeps the button honest about where it would send the
+      // entry, since the desktop is only up some of the time.
+      resolveDeepRoute(db).then(setDeepRoute).catch(() => setDeepRoute('none'));
+    }, [db, load]),
   );
 
   async function run() {
@@ -73,11 +82,28 @@ export default function CorrectionScreen() {
       setDropped(result.droppedCount);
       await load();
     } catch (e) {
-      setError(
-        e instanceof LlmError ? e.message : 'Beklenmeyen bir hata oldu. Tekrar dene.',
-      );
+      if (getModelStatus().phase === 'error') {
+        setError(null);
+        return;
+      }
+      setError(e instanceof LlmError ? e.message : 'Beklenmeyen bir hata oldu. Tekrar dene.');
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function runDeep() {
+    setDeepBusy(true);
+    setError(null);
+    setDropped(0);
+    try {
+      const result = await deepCorrectEntry(db, entryId);
+      setDropped(result.droppedCount);
+      await load();
+    } catch (e) {
+      setError(e instanceof LlmError ? e.message : 'Derin kontrol yapılamadı. Tekrar dene.');
+    } finally {
+      setDeepBusy(false);
     }
   }
 
@@ -85,45 +111,62 @@ export default function CorrectionScreen() {
     const next = item.accepted === accepted ? null : accepted;
     await setItemAccepted(db, item.id, next);
     setItems((prev) => prev.map((i) => (i.id === item.id ? { ...i, accepted: next } : i)));
+    if (next === true) {
+      await rememberCorrection(db, item.replacement, item.explanation, entryId);
+    }
   }
 
+  const working = busy || deepBusy;
   const located = items.map(asLocated);
   const segments = toSegments(body, located);
   const finalText = applyAccepted(body, located);
   const acceptedCount = items.filter((i) => i.accepted).length;
 
+  async function commit() {
+    await updateEntryBody(db, entryId, finalText);
+    router.back();
+  }
+
   return (
     <ScrollView contentContainerStyle={styles.content}>
       <Stack.Screen options={{ title: 'Düzeltmeler' }} />
 
+      <ModelBanner />
+
       {error ? (
         <Card style={styles.errorCard}>
           <Text style={[type.body, { color: colors.danger }]}>{error}</Text>
-          <Text style={[type.caption, { marginTop: space.sm }]}>
-            Ayarlar sekmesinden model adresini ve anahtarını kontrol edebilirsin.
-          </Text>
         </Card>
       ) : null}
 
-      {!head && !busy ? (
+      {!head && !working ? (
         <>
           <EmptyState
             icon="checkmark-circle-outline"
             title="Henüz düzeltme yok"
-            body="Yazını bir Türkçe öğretmeni gibi inceleyip hatalarını tek tek açıklar."
+            body="Düzelt’e basınca telefondaki model her cümleyi yeniden yazar. Model uygulama açılınca yüklenir ve bu ziyaret boyunca hazır kalır. Kelime seçimi için Derin kontrol’ü kullan."
           />
           <Button label="Düzelt" icon="sparkles-outline" onPress={run} />
+          <DeepButton route={deepRoute} onPress={runDeep} />
         </>
       ) : null}
 
-      {busy ? (
+      {working ? (
         <View style={styles.busy}>
           <ActivityIndicator color={colors.accent} />
-          <Text style={[type.caption, { marginTop: space.md }]}>İnceleniyor…</Text>
+          <Text style={[type.caption, { marginTop: space.md }]}>
+            {deepBusy
+              ? deepRoute === 'lan'
+                ? 'Bilgisayardaki büyük model inceliyor…'
+                : 'Gemini inceliyor…'
+              : model.phase === 'downloading' || model.phase === 'loading'
+                ? model.message
+                : 'Cümleler yeniden yazılıyor…'}
+          </Text>
         </View>
       ) : null}
 
-      {head && !busy ? (
+      {head && !working ? (
         <>
           {head.overallNote ? (
             <Card style={styles.note}>
@@ -166,6 +209,9 @@ export default function CorrectionScreen() {
                   <Card>
                     <Text style={type.body}>{finalText}</Text>
                   </Card>
+                  <View style={{ marginTop: space.sm }}>
+                    <Button label="Yazıya geçir" icon="checkmark" onPress={() => void commit()} />
+                  </View>
                 </>
               ) : null}
             </>
@@ -177,12 +223,33 @@ export default function CorrectionScreen() {
             </Text>
           ) : null}
 
-          <View style={{ marginTop: space.lg }}>
+          {head.model ? (
+            <Text style={[type.caption, styles.dropped]}>İnceleyen: {head.model}</Text>
+          ) : null}
+
+          <View style={{ marginTop: space.lg, gap: space.sm }}>
             <Button label="Yeniden düzelt" icon="refresh" variant="secondary" onPress={run} />
+            <DeepButton route={deepRoute} onPress={runDeep} />
           </View>
         </>
       ) : null}
     </ScrollView>
+  );
+}
+
+/**
+ * Hidden until a deep backend is configured, so the button never offers a
+ * review it cannot deliver.
+ */
+function DeepButton({ route, onPress }: { route: DeepRoute; onPress: () => void }) {
+  if (route === 'none') return null;
+  return (
+    <Button
+      label={route === 'cloud' ? 'Derin kontrol (Gemini)' : 'Derin kontrol (bilgisayar)'}
+      icon="telescope-outline"
+      variant="secondary"
+      onPress={onPress}
+    />
   );
 }
 

@@ -5,8 +5,7 @@ export { CORRECTION_CATEGORIES, type CorrectionCategory };
 /**
  * Turkish label plus the guidance the model receives for each category.
  * Generic "grammar error" buckets are useless for an agglutinative language —
- * these map to how Turkish actually goes wrong for learners, and the same
- * categories later drive which weaknesses tomorrow's questions target.
+ * these map to how Turkish actually goes wrong for learners.
  */
 export const CATEGORY_INFO: Record<
   CorrectionCategory,

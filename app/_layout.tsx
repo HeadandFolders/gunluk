@@ -1,14 +1,36 @@
-import { Stack } from 'expo-router';
-import { SQLiteProvider } from 'expo-sqlite';
+import * as Notifications from 'expo-notifications';
+import { Stack, router } from 'expo-router';
+import { SQLiteProvider, type SQLiteDatabase } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
-import { Suspense } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { Suspense, useEffect } from 'react';
+import { ActivityIndicator, DeviceEventEmitter, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { DATABASE_NAME } from '../src/db/client';
+import '../src/agents/scour-task';
+import { acceptShare, processPendingShares } from '../src/agents/shares';
+import { ScourListener } from '../src/agents/ScourListener';
+import { useDb, DATABASE_NAME } from '../src/db/client';
 import { migrate } from '../src/db/migrations';
+import { seedCatalog, seedCorpus } from '../src/db/seed';
+import { startLocalModel, subscribeModel } from '../src/llm/runtime';
+import { SUGGESTIONS_CHANGED, peekShare } from '../src/share/inbox';
 import { colors } from '../src/ui/theme';
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowBanner: true,
+    shouldShowList: true,
+    shouldPlaySound: false,
+    shouldSetBadge: false,
+  }),
+});
+
+async function initDb(db: SQLiteDatabase) {
+  await migrate(db);
+  await seedCorpus(db);
+  await seedCatalog(db);
+}
 
 function Loading() {
   return (
@@ -18,12 +40,55 @@ function Loading() {
   );
 }
 
+function ShareListener() {
+  const db = useDb();
+
+  useEffect(() => {
+    let alive = true;
+    async function take(text: string) {
+      try {
+        await acceptShare(db, text);
+      } catch {
+        // The link stays pending and the Wi-Fi pass tries again.
+      }
+      if (!alive) return;
+      DeviceEventEmitter.emit(SUGGESTIONS_CHANGED);
+      router.navigate('/(tabs)/read');
+    }
+
+    peekShare().then((text) => {
+      if (alive && text) void take(text);
+    });
+    const sub = DeviceEventEmitter.addListener('gunlukShare', (text: string) => {
+      if (text) void take(text);
+    });
+    const modelSub = subscribeModel((status) => {
+      if (status.phase === 'ready') void processPendingShares(db);
+    });
+    return () => {
+      alive = false;
+      sub.remove();
+      modelSub();
+    };
+  }, [db]);
+
+  return null;
+}
+
 export default function RootLayout() {
+  useEffect(() => {
+    void startLocalModel().catch(() => {
+      // The model status already records the failure for the banner and retry.
+    });
+  }, []);
+
   return (
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>
         <Suspense fallback={<Loading />}>
-          <SQLiteProvider databaseName={DATABASE_NAME} onInit={migrate} useSuspense>
+          <SQLiteProvider databaseName={DATABASE_NAME} onInit={initDb} useSuspense>
+            <ShareListener />
+            <ScourListener />
             <StatusBar style="dark" />
             <Stack
               screenOptions={{
@@ -37,6 +102,15 @@ export default function RootLayout() {
               <Stack.Screen name="entry/[id]" options={{ title: '' }} />
               <Stack.Screen name="correction/[entryId]" options={{ title: 'Düzeltmeler' }} />
               <Stack.Screen name="settings/llm" options={{ title: 'Düzeltme modeli' }} />
+              <Stack.Screen name="settings/scour" options={{ title: 'Yeni yazılar' }} />
+              <Stack.Screen name="settings/interests" options={{ title: 'İlgi alanları' }} />
+              <Stack.Screen name="settings/questions" options={{ title: 'Soru listesi' }} />
+              <Stack.Screen name="settings/shares" options={{ title: 'Paylaşılan bağlantılar' }} />
+              <Stack.Screen name="settings/sources" options={{ title: 'Kaynaklar' }} />
+              <Stack.Screen name="settings/budget" options={{ title: 'Harcama' }} />
+              <Stack.Screen name="settings/progress" options={{ title: 'Hata türleri' }} />
+              <Stack.Screen name="scan" options={{ title: 'Yazı tanıma' }} />
+              <Stack.Screen name="article/[id]" options={{ title: '' }} />
             </Stack>
           </SQLiteProvider>
         </Suspense>

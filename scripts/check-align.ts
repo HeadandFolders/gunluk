@@ -98,6 +98,15 @@ console.log('parseJsonLoose');
     threw = true;
   }
   check('throws when there is no json', threw);
+
+  const salvaged = parseJsonLoose<{
+    overall_note: string;
+    items: { original: string }[];
+  }>(
+    '{"overall_note":"Work on suffixes.","items":[{"original":"kitapı","replacement":"kitabı","category":"consonant_mutation","severity":"error","explanation":"Softening."},{"original":"gidiyorum","replacement":"gidiyorum","category":"word_choice","severity":"awkward","explanation":"Cut of',
+  );
+  check('repairs truncated deep-correction json', salvaged.items.length === 2);
+  check('keeps overall_note when repairing', salvaged.overall_note.startsWith('Work on'));
 }
 
 console.log(failures === 0 ? '\nall passed' : `\n${failures} FAILED`);

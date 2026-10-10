@@ -1,0 +1,31 @@
+// Some networks fail to resolve repo.maven.apache.org's CDN hostname. Google
+// hosts an official mirror of Maven Central, so point every Maven Central
+// repository at it — including the ones in React Native's and Expo's included
+// plugin builds, which `android/` regeneration would otherwise reset.
+
+def MIRROR = 'https://maven-central.storage-download.googleapis.com/maven2/'
+
+def redirect = { RepositoryHandler repos ->
+  repos.withType(MavenArtifactRepository).configureEach { repo ->
+    if (repo.url.host in ['repo.maven.apache.org', 'repo1.maven.org']) {
+      repo.url = MIRROR
+    }
+  }
+}
+
+beforeSettings { settings ->
+  // Plugin implementations (not their markers) are on Maven Central too; trying
+  // the mirror first keeps the flaky plugins-artifacts.gradle.org CDN off the
+  // critical path. The portal is re-added because a non-empty list replaces it.
+  def plugins = settings.pluginManagement.repositories
+  plugins.maven { url = MIRROR; name = 'MavenCentralMirror' }
+  plugins.gradlePluginPortal()
+  redirect(plugins)
+  redirect(settings.buildscript.repositories)
+  redirect(settings.dependencyResolutionManagement.repositories)
+}
+
+allprojects {
+  redirect(buildscript.repositories)
+  redirect(repositories)
+}

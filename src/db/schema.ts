@@ -111,6 +111,9 @@ export const interest = sqliteTable('interest', {
   label: text('label').notNull(),
   weight: real('weight').notNull().default(1),
   active: integer('active', { mode: 'boolean' }).notNull().default(true),
+  topicId: text('topic_id'),
+  /** Turkish phrase used to find Turkish articles. The label may be English. */
+  queryTr: text('query_tr'),
 });
 
 export const source = sqliteTable('source', {
@@ -135,12 +138,20 @@ export const article = sqliteTable('article', {
   publishedAt: integer('published_at'),
   fetchedAt: integer('fetched_at').notNull(),
   rawText: text('raw_text'),
+  /** The publication's own standfirst, shown under the title in the feed. */
+  summary: text('summary'),
   lang: text('lang'),
   relevanceScore: real('relevance_score'),
   curatorNote: text('curator_note'),
-  readState: text('read_state', { enum: ['new', 'saved', 'read', 'dismissed'] })
+  readState: text('read_state', {
+    enum: ['new', 'saved', 'read', 'dismissed', 'uninterested'],
+  })
     .notNull()
     .default('new'),
+  topic: text('topic'),
+  difficulty: text('difficulty'),
+  /** User tapped Beğen. Independent of readState; trains the topic weight. */
+  liked: integer('liked', { mode: 'boolean' }).notNull().default(false),
 });
 
 export const excerpt = sqliteTable('excerpt', {
@@ -162,6 +173,8 @@ export const prompt = sqliteTable('prompt', {
     .notNull()
     .default('agent-local'),
   usedEntryId: text('used_entry_id'),
+  /** Swiped away. Kept so later questions can avoid the same shape. */
+  disliked: integer('disliked', { mode: 'boolean' }).notNull().default(false),
 });
 
 export const agentRun = sqliteTable('agent_run', {
@@ -197,6 +210,21 @@ export const setting = sqliteTable('setting', {
   key: text('key').primaryKey(),
   value: text('value'),
 });
+
+/** A link the user shared in. The page itself is never shown; only its Turkish topic is. */
+export const shareSignal = sqliteTable(
+  'share_signal',
+  {
+    id: text('id').primaryKey(),
+    url: text('url').notNull(),
+    status: text('status', { enum: ['pending', 'done', 'error'] })
+      .notNull()
+      .default('pending'),
+    errorText: text('error_text'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [uniqueIndex('share_signal_url_idx').on(t.url)],
+);
 
 export type Entry = typeof entry.$inferSelect;
 export type NewEntry = typeof entry.$inferInsert;

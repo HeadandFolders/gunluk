@@ -1,12 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
-import { router, useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useDb } from '../../src/db/client';
 import { listEntries } from '../../src/db/repo/entries';
-import { getSetting, SETTING_KEYS } from '../../src/db/repo/settings';
+import { syncInstalledModels, type InstalledModel } from '../../src/db/repo/models';
+import { DEFAULT_LLM_MODEL } from '../../src/db/repo/settings';
+import { useModelStatus } from '../../src/llm/ModelBanner';
 import { SectionLabel } from '../../src/ui/components';
 import { colors, radius, space, type } from '../../src/ui/theme';
 
@@ -48,20 +50,24 @@ function Row({
 
 export default function SettingsScreen() {
   const db = useDb();
+  const router = useRouter();
   const [count, setCount] = useState(0);
-  const [model, setModel] = useState('');
+  const [models, setModels] = useState<InstalledModel[]>([]);
+  const model = useModelStatus();
 
   useFocusEffect(
     useCallback(() => {
       let active = true;
       (async () => {
-        const [rows, m] = await Promise.all([
-          listEntries(db, 10000),
-          getSetting(db, SETTING_KEYS.llmModel),
-        ]);
+        const rows = await listEntries(db, 10000);
         if (!active) return;
         setCount(rows.length);
-        setModel(m ?? '');
+        try {
+          const installed = await syncInstalledModels(db);
+          if (active) setModels(installed);
+        } catch {
+          // The journal count still stands if the model files cannot be read.
+        }
       })();
       return () => {
         active = false;
@@ -74,27 +80,86 @@ export default function SettingsScreen() {
       <SectionLabel>Düzeltme</SectionLabel>
       <View style={styles.group}>
         <Row
-          icon="sparkles-outline"
-          title="Düzeltme modeli"
-          detail={model || 'Ayarlanmadı'}
+          icon="hardware-chip-outline"
+          title="Yerel model"
+          detail={model.phase === 'ready' ? `${DEFAULT_LLM_MODEL} · hazır` : model.message || DEFAULT_LLM_MODEL}
+          onPress={() => router.push('/settings/llm')}
+        />
+        <Row
+          icon="telescope-outline"
+          title="Derin kontrol"
+          detail="Kelime seçimi için büyük model"
           onPress={() => router.push('/settings/llm')}
         />
       </View>
 
       <SectionLabel>Cihazdaki modeller</SectionLabel>
       <View style={styles.group}>
-        <Row icon="eye-outline" title="Yazı tanıma" detail="El yazısını okur" pending />
+        {models.map((item) => (
+          <Row
+            key={item.id}
+            icon={item.role === 'ocr' ? 'eye-outline' : 'hardware-chip-outline'}
+            title={item.role === 'ocr' ? 'Yazı tanıma' : 'Düzeltme dosyası'}
+            detail={
+              item.role === 'ocr'
+                ? 'Cihazda yok · fotoğraf Gemini ile okunur'
+                : item.state === 'ready'
+                  ? `${item.name} · hazır`
+                  : 'Henüz indirilmedi'
+            }
+            onPress={() => router.push(item.role === 'ocr' ? '/scan' : '/settings/llm')}
+          />
+        ))}
+      </View>
+
+      <SectionLabel>Öğrenme</SectionLabel>
+      <View style={styles.group}>
         <Row
-          icon="cloud-offline-outline"
-          title="Çevrimdışı düzeltme"
-          detail="Türkçe model cihazda çalışır"
-          pending
+          icon="chatbubble-ellipses-outline"
+          title="Soru listesi"
+          detail="Albert Safin tarzı; beğenmediğini kaydır"
+          onPress={() => router.push('/settings/questions')}
+        />
+        <Row
+          icon="stats-chart-outline"
+          title="Hata türleri"
+          detail="Kabul edilen düzeltmelerin özeti"
+          onPress={() => router.push('/settings/progress')}
+        />
+        <Row
+          icon="heart-outline"
+          title="İlgi alanları"
+          detail="Konuları aç, kapat, ağırlık ver"
+          onPress={() => router.push('/settings/interests')}
         />
       </View>
 
       <SectionLabel>Wi-Fi ajanları</SectionLabel>
       <View style={styles.group}>
-        <Row icon="heart-outline" title="İlgi alanları" detail="Hangi konuları okumak istersin" pending />
+        <Row
+          icon="newspaper-outline"
+          title="Yeni yazılar"
+          detail="Her gün Wi-Fi’da kaynakları tara"
+          onPress={() => router.push('/settings/scour')}
+        />
+        <Row
+          icon="library-outline"
+          title="Kaynaklar"
+          detail="Akış ekle veya ilgi alanına göre bul"
+          onPress={() => router.push('/settings/sources')}
+        />
+        <Row
+          icon="share-outline"
+          title="Paylaşılan bağlantılar"
+          detail="Konu çıkarılır; önerilen yazılar Türkçe kalır"
+          onPress={() => router.push('/settings/shares')}
+        />
+        <Row
+          icon="card-outline"
+          title="Harcama"
+          detail="Bulut çağrıları için aylık sınır"
+          onPress={() => router.push('/settings/budget')}
+        />
       </View>
 
       <SectionLabel>Veri</SectionLabel>
@@ -108,8 +173,8 @@ export default function SettingsScreen() {
       </View>
 
       <Text style={[type.caption, styles.note]}>
-        Yazma ve arama tamamen cihazda çalışır. Düzeltme şimdilik bir sunucuya bağlanır; cihaz
-        üstü Türkçe model eklendiğinde o da çevrimdışı olacak.
+        Düzelt telefondaki modele gider ve internet gerektirmez. Derin kontrol,
+        sen basmadıkça çalışmaz.
       </Text>
     </ScrollView>
   );

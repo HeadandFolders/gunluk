@@ -176,6 +176,54 @@ const MIGRATIONS: string[] = [
     value TEXT
   );
   `,
+
+  // 002 — topic + difficulty on articles, for the bundled offline corpus and
+  // for the Curator agent to rank against the user's interest weights.
+  `
+  ALTER TABLE article ADD COLUMN topic TEXT;
+  ALTER TABLE article ADD COLUMN difficulty TEXT;
+  CREATE INDEX article_topic_idx ON article (topic);
+  CREATE INDEX article_read_state_idx ON article (read_state);
+  CREATE INDEX article_relevance_idx ON article (relevance_score DESC);
+  `,
+
+  // 003 — interest rows are keyed by a stable topic id so the corpus, the
+  // agents and the UI all agree on what a topic is.
+  `
+  ALTER TABLE interest ADD COLUMN topic_id TEXT;
+  CREATE UNIQUE INDEX interest_topic_idx ON interest (topic_id);
+  `,
+
+  // 004 — per-article like, so finishing a piece can raise its topic's weight.
+  `
+  ALTER TABLE article ADD COLUMN liked INTEGER NOT NULL DEFAULT 0;
+  `,
+
+  // 005 — topics the user typed or shared. query_tr is the Turkish search
+  // phrase; the shared page itself is never added to the reading feed.
+  `
+  ALTER TABLE interest ADD COLUMN query_tr TEXT;
+  CREATE TABLE share_signal (
+    id         TEXT PRIMARY KEY NOT NULL,
+    url        TEXT NOT NULL,
+    status     TEXT NOT NULL DEFAULT 'pending',
+    error_text TEXT,
+    created_at INTEGER NOT NULL
+  );
+  CREATE UNIQUE INDEX share_signal_url_idx ON share_signal (url);
+  `,
+
+  // 006 — the publication's own summary line. The feed used to show a learning
+  // excerpt, which is a mid-article fragment and reads as nonsense out of context.
+  `
+  ALTER TABLE article ADD COLUMN summary TEXT;
+  `,
+
+  // 007 — a swiped-away question stays in the table so the next list can
+  // avoid that shape, but it no longer appears on the day.
+  `
+  ALTER TABLE prompt ADD COLUMN disliked INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 export async function migrate(db: SQLiteDatabase): Promise<void> {

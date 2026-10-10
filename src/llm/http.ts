@@ -6,6 +6,13 @@ export interface HttpProviderConfig {
   model: string;
   apiKey?: string;
   label?: string;
+  /**
+   * Overrides the caller's temperature. Gemini 3.x degrades below 1.0 — Google
+   * warns it can loop — so that backend pins it rather than passing ours on.
+   */
+  forceTemperature?: number;
+  /** Thinking budget for reasoning models that accept the OpenAI spelling. */
+  reasoningEffort?: 'none' | 'minimal' | 'low' | 'medium' | 'high';
 }
 
 /**
@@ -31,9 +38,10 @@ export function createHttpProvider(config: HttpProviderConfig): LlmProvider {
       const body: Record<string, unknown> = {
         model: config.model,
         messages: req.messages,
-        temperature: req.temperature ?? 0.2,
+        temperature: config.forceTemperature ?? req.temperature ?? 0.2,
       };
       if (req.maxTokens) body.max_tokens = req.maxTokens;
+      if (config.reasoningEffort) body.reasoning_effort = config.reasoningEffort;
 
       // Local servers commonly reject the json_schema response_format, so we
       // ask for it but never depend on it — parseJsonLoose covers the rest.
@@ -56,8 +64,11 @@ export function createHttpProvider(config: HttpProviderConfig): LlmProvider {
           signal: req.signal,
         });
       } catch (cause) {
+        const local = base.includes('127.0.0.1') || base.includes('localhost');
         throw new LlmError(
-          `Modele ulaşılamadı (${base}). Ağ bağlantısını ve adresi kontrol et.`,
+          local
+            ? 'Telefondaki model hazır değil. Uygulama açılınca yüklenir; biraz bekleyip tekrar dene.'
+            : `Modele ulaşılamadı (${base}). Ağ bağlantısını ve adresi kontrol et.`,
           'network',
         );
       }
@@ -66,8 +77,19 @@ export function createHttpProvider(config: HttpProviderConfig): LlmProvider {
         throw new LlmError('API anahtarı reddedildi.', 'auth');
       }
 
+      if (res.status === 429) {
+        throw new LlmError('Günlük ücretsiz hak doldu. Yarın tekrar dene.', 'auth');
+      }
+
       if (!res.ok) {
         const detail = await res.text().catch(() => '');
+
+        // Gemini answers a bad key with 400 INVALID_ARGUMENT rather than 401,
+        // so catch it here or the schema retry below burns a second request.
+        if (res.status === 400 && /api key/i.test(detail)) {
+          throw new LlmError('API anahtarı geçersiz. Ayarlar’dan yeniden gir.', 'auth');
+        }
+
         // Retry without the structured-output hint, which is the usual culprit
         // when a local server 400s on an otherwise valid request.
         if (res.status === 400 && req.jsonSchema) {
@@ -77,13 +99,22 @@ export function createHttpProvider(config: HttpProviderConfig): LlmProvider {
       }
 
       const json = (await res.json()) as {
-        choices?: { message?: { content?: string } }[];
+        choices?: {
+          message?: { content?: string | { type?: string; text?: string }[] };
+          finish_reason?: string;
+        }[];
         usage?: { total_tokens?: number };
       };
 
-      const text = json.choices?.[0]?.message?.content;
-      if (typeof text !== 'string') {
-        throw new LlmError('Model boş yanıt döndürdü.', 'protocol');
+      const choice = json.choices?.[0];
+      const text = messageText(choice?.message?.content);
+      if (!text) {
+        throw new LlmError(
+          choice?.finish_reason === 'length'
+            ? 'Model yanıtı yarıda kesildi. Tekrar dene.'
+            : 'Model boş yanıt döndürdü.',
+          'protocol',
+        );
       }
 
       return { text, tokensUsed: json.usage?.total_tokens ?? 0 };
@@ -91,10 +122,24 @@ export function createHttpProvider(config: HttpProviderConfig): LlmProvider {
   };
 }
 
+function messageText(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  return content
+    .map((part) => {
+      if (!part || typeof part !== 'object') return '';
+      const text = (part as { text?: unknown }).text;
+      return typeof text === 'string' ? text : '';
+    })
+    .join('');
+}
+
 /**
  * Small models wrap JSON in prose or code fences even when told not to, so we
  * recover the first balanced object or array rather than trusting JSON.parse
- * on the whole response.
+ * on the whole response. Thinking models also truncate mid-object when the
+ * shared token budget runs out — close the open string/brackets so a partial
+ * answer is still usable.
  */
 export function parseJsonLoose<T>(raw: string): T {
   const trimmed = raw.trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
@@ -108,14 +153,38 @@ export function parseJsonLoose<T>(raw: string): T {
   const start = trimmed.search(/[[{]/);
   if (start === -1) throw new LlmError('Yanıt JSON içermiyor.', 'parse');
 
-  const open = trimmed[start];
+  const slice = trimmed.slice(start);
+  const balanced = firstBalancedJson(slice);
+  if (balanced) {
+    try {
+      return JSON.parse(balanced) as T;
+    } catch {
+      throw new LlmError('Yanıt geçerli JSON değil.', 'parse');
+    }
+  }
+
+  const repaired = repairTruncatedJson(slice);
+  if (repaired) {
+    try {
+      return JSON.parse(repaired) as T;
+    } catch {
+      // fall through
+    }
+  }
+
+  throw new LlmError('Yanıttaki JSON tamamlanmamış.', 'parse');
+}
+
+function firstBalancedJson(text: string): string | null {
+  const open = text[0];
+  if (open !== '{' && open !== '[') return null;
   const close = open === '{' ? '}' : ']';
   let depth = 0;
   let inString = false;
   let escaped = false;
 
-  for (let i = start; i < trimmed.length; i++) {
-    const ch = trimmed[i];
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
 
     if (escaped) {
       escaped = false;
@@ -134,15 +203,54 @@ export function parseJsonLoose<T>(raw: string): T {
     if (ch === open) depth++;
     else if (ch === close) {
       depth--;
-      if (depth === 0) {
-        try {
-          return JSON.parse(trimmed.slice(start, i + 1)) as T;
-        } catch {
-          throw new LlmError('Yanıt geçerli JSON değil.', 'parse');
-        }
-      }
+      if (depth === 0) return text.slice(0, i + 1);
     }
   }
 
-  throw new LlmError('Yanıttaki JSON tamamlanmamış.', 'parse');
+  return null;
+}
+
+/** Closes a cut-off object/array so completed fields (and items) survive. */
+function repairTruncatedJson(text: string): string | null {
+  let inString = false;
+  let escaped = false;
+  const stack: string[] = [];
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (ch === '\\') {
+      if (inString) escaped = true;
+      continue;
+    }
+    if (ch === '"') {
+      inString = !inString;
+      continue;
+    }
+    if (inString) continue;
+
+    if (ch === '{' || ch === '[') stack.push(ch === '{' ? '}' : ']');
+    else if (ch === '}' || ch === ']') {
+      if (!stack.length || stack[stack.length - 1] !== ch) return null;
+      stack.pop();
+    }
+  }
+
+  if (!stack.length) return null;
+
+  let out = text;
+  if (inString) out += '"';
+
+  // Drop a trailing comma / colon so closers form valid JSON.
+  out = out.replace(/,\s*$/, '').replace(/:\s*$/, ':null');
+  // An unfinished key (`{"a":1,"b`) cannot be closed usefully — trim it.
+  out = out.replace(/,\s*"[^"]*$/, '');
+
+  while (stack.length) out += stack.pop();
+  // Models often leave a comma before the point of truncation.
+  return out.replace(/,\s*([}\]])/g, '$1');
 }

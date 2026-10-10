@@ -38,6 +38,14 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
+        name="vocab"
+        options={{
+          title: 'Kelimeler',
+          tabBarLabel: 'Kelime',
+          tabBarIcon: ({ color, size }) => <Ionicons name="school-outline" size={size} color={color} />,
+        }}
+      />
+      <Tabs.Screen
         name="settings"
         options={{
           title: 'Ayarlar',

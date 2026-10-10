@@ -1,20 +1,389 @@
-import { ScrollView, StyleSheet } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  DeviceEventEmitter,
+  FlatList,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import Swipeable from 'react-native-gesture-handler/Swipeable';
 
-import { EmptyState } from '../../src/ui/components';
-import { space } from '../../src/ui/theme';
+import { fillSuggestionQuery } from '../../src/agents/topics';
+import { useDb } from '../../src/db/client';
+import {
+  listArticles,
+  listTopics,
+  markUninterested,
+  type ArticleListItem,
+  type Topic,
+} from '../../src/db/repo/articles';
+import {
+  addSuggestion,
+  listSuggestions,
+  removeSuggestion,
+  type Suggestion,
+} from '../../src/db/repo/suggestions';
+import { pullSocialInbox } from '../../src/agents/social-inbox';
+import { pendingShareCount } from '../../src/agents/shares';
+import { ARTICLES_CHANGED } from '../../src/agents/ScourListener';
+import { SUGGESTIONS_CHANGED } from '../../src/share/inbox';
+import { isThreadsUrl } from '../../src/lib/threads';
+import { EmptyState, LevelBadge, ThreadsFrame } from '../../src/ui/components';
+import { colors, radius, space, type } from '../../src/ui/theme';
+
+const SAVED = '__saved__';
+
+function Chip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [styles.chip, active && styles.chipActive, pressed && { opacity: 0.7 }]}
+    >
+      <Text style={[styles.chipLabel, active && styles.chipLabelActive]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function ArticleRow({
+  item,
+  topicLabel,
+  onUninterested,
+}: {
+  item: ArticleListItem;
+  topicLabel: string | null;
+  onUninterested: (item: ArticleListItem) => void;
+}) {
+  const threads = isThreadsUrl(item.url);
+  const fired = useRef(false);
+  const card = (
+    <Pressable
+      onPress={() => router.push(`/article/${item.id}`)}
+      style={({ pressed }) => [
+        styles.row,
+        threads && styles.rowThreads,
+        item.readState === 'read' && styles.rowRead,
+        pressed && { opacity: 0.7 },
+      ]}
+    >
+      <View style={styles.rowHeader}>
+        <Text style={type.label} numberOfLines={1}>
+          {item.sourceTitle ?? ''}
+          {topicLabel ? ` · ${topicLabel}` : ''}
+        </Text>
+        <View style={styles.rowMeta}>
+          {item.liked ? <Ionicons name="heart" size={14} color={colors.accent} /> : null}
+          {item.readState === 'saved' ? (
+            <Ionicons name="bookmark" size={14} color={colors.accent} />
+          ) : null}
+          {item.readState === 'read' ? (
+            <Ionicons name="checkmark-circle" size={14} color={colors.success} />
+          ) : null}
+          <LevelBadge level={item.difficulty} />
+        </View>
+      </View>
+      <Text style={[type.heading, styles.title]} numberOfLines={2}>
+        {item.title}
+      </Text>
+      {item.preview ? (
+        <Text style={[type.body, styles.preview]} numberOfLines={3}>
+          {item.preview}
+        </Text>
+      ) : null}
+    </Pressable>
+  );
+
+  return (
+    <Swipeable
+      friction={2}
+      rightThreshold={72}
+      overshootRight={false}
+      renderRightActions={() => (
+        <View style={styles.uninterested}>
+          <Ionicons name="close" size={18} color="#fff" />
+          <Text style={styles.uninterestedLabel}>Uninterested</Text>
+        </View>
+      )}
+      onSwipeableRightOpen={() => {
+        if (fired.current) return;
+        fired.current = true;
+        onUninterested(item);
+      }}
+    >
+      {threads ? <ThreadsFrame>{card}</ThreadsFrame> : card}
+    </Swipeable>
+  );
+}
+
+function SuggestionBox({
+  suggestions,
+  draft,
+  pending,
+  onChangeDraft,
+  onAdd,
+  onRemove,
+}: {
+  suggestions: Suggestion[];
+  draft: string;
+  pending: number;
+  onChangeDraft: (value: string) => void;
+  onAdd: () => void;
+  onRemove: (id: string) => void;
+}) {
+  return (
+    <View style={styles.suggest}>
+      <Text style={type.label}>Bunu da oku</Text>
+      <View style={styles.suggestRow}>
+        <TextInput
+          value={draft}
+          onChangeText={onChangeDraft}
+          onSubmitEditing={onAdd}
+          placeholder="Heyecanlı olduğun bir konu"
+          placeholderTextColor={colors.muted}
+          style={styles.suggestInput}
+          returnKeyType="done"
+        />
+        <Pressable onPress={onAdd} style={styles.suggestAdd} hitSlop={8}>
+          <Text style={styles.suggestAddLabel}>Ekle</Text>
+        </Pressable>
+      </View>
+      <Text style={styles.suggestHint}>
+        İngilizce yazsan da öneriler Türkçe kalır. Bir yazının bağlantısını da paylaşabilirsin.
+      </Text>
+      {pending > 0 ? <Text style={styles.suggestHint}>Bağlantı okunuyor…</Text> : null}
+      {suggestions.length ? (
+        <View style={styles.suggestChips}>
+          {suggestions.map((item) => (
+            <View key={item.id} style={styles.suggestChip}>
+              <Text style={styles.suggestChipLabel}>{item.label}</Text>
+              {item.queryTr && item.queryTr !== item.label ? (
+                <Text style={styles.suggestChipTr}>{item.queryTr}</Text>
+              ) : null}
+              <Pressable onPress={() => onRemove(item.id)} hitSlop={8}>
+                <Ionicons name="close" size={14} color={colors.muted} />
+              </Pressable>
+            </View>
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
+}
 
 export default function ReadScreen() {
+  const db = useDb();
+  const [topics, setTopics] = useState<Topic[]>([]);
+  const [filter, setFilter] = useState<string | null>(null);
+  const [articles, setArticles] = useState<ArticleListItem[]>([]);
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+  const [draft, setDraft] = useState('');
+  const [pendingShares, setPendingShares] = useState(0);
+
+  const reload = useCallback(async () => {
+    setTopics(await listTopics(db));
+    setSuggestions(await listSuggestions(db));
+    setPendingShares(await pendingShareCount(db));
+    setArticles(
+      await listArticles(db, filter === SAVED ? { saved: true } : { topic: filter }),
+    );
+  }, [db, filter]);
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      (async () => {
+        await pullSocialInbox(db).catch(() => undefined);
+        if (active) await reload();
+      })();
+      return () => {
+        active = false;
+      };
+    }, [db, reload]),
+  );
+
+  useEffect(() => {
+    const subs = [SUGGESTIONS_CHANGED, ARTICLES_CHANGED].map((event) =>
+      DeviceEventEmitter.addListener(event, () => {
+        void reload();
+      }),
+    );
+    return () => subs.forEach((sub) => sub.remove());
+  }, [reload]);
+
+  async function addTopic() {
+    const suggestion = await addSuggestion(db, draft);
+    setDraft('');
+    await reload();
+    if (!suggestion || suggestion.queryTr) return;
+    try {
+      await fillSuggestionQuery(db, suggestion);
+      await reload();
+    } catch {
+      // The Wi-Fi pass names the topic in Turkish later.
+    }
+  }
+
+  async function dropTopic(id: string) {
+    setSuggestions((prev) => prev.filter((item) => item.id !== id));
+    await removeSuggestion(db, id);
+    await reload();
+  }
+
+  const labelFor = new Map(topics.map((t) => [t.id, t.label]));
+
+  async function uninterested(item: ArticleListItem) {
+    setArticles((prev) => prev.filter((row) => row.id !== item.id));
+    await markUninterested(db, item.id);
+    setTopics(await listTopics(db));
+    setArticles(
+      await listArticles(db, filter === SAVED ? { saved: true } : { topic: filter }),
+    );
+  }
+
   return (
-    <ScrollView contentContainerStyle={styles.content}>
-      <EmptyState
-        icon="newspaper-outline"
-        title="Henüz okuma yok"
-        body="Wi-Fi'ye bağlandığında ilgi alanlarına göre Substack yazıları toplanacak ve seviyene uygun kısa parçalar burada görünecek."
+    <View style={styles.root}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.chipBar}
+        contentContainerStyle={styles.chipRow}
+      >
+        <Chip label="Hepsi" active={filter === null} onPress={() => setFilter(null)} />
+        <Chip label="Kaydedilenler" active={filter === SAVED} onPress={() => setFilter(SAVED)} />
+        {topics.map((t) => (
+          <Chip key={t.id} label={t.label} active={filter === t.id} onPress={() => setFilter(t.id)} />
+        ))}
+      </ScrollView>
+
+      <SuggestionBox
+        suggestions={suggestions}
+        draft={draft}
+        pending={pendingShares}
+        onChangeDraft={setDraft}
+        onAdd={() => void addTopic()}
+        onRemove={(id) => void dropTopic(id)}
       />
-    </ScrollView>
+
+      <FlatList
+        style={styles.feed}
+        data={articles}
+        keyExtractor={(item) => item.id}
+        contentContainerStyle={styles.list}
+        ListEmptyComponent={
+          <EmptyState
+            icon="newspaper-outline"
+            title={filter === SAVED ? 'Kayıtlı yazı yok' : 'Henüz okuma yok'}
+            body={
+              filter === SAVED
+                ? 'Bir yazıyı açıp yer imi simgesine bas.'
+                : "Wi-Fi'ye bağlandığında ilgi alanlarına göre yeni yazılar eklenecek."
+            }
+          />
+        }
+        renderItem={({ item }) => (
+          <ArticleRow
+            item={item}
+            topicLabel={item.topic ? (labelFor.get(item.topic) ?? null) : null}
+            onUninterested={uninterested}
+          />
+        )}
+      />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { padding: space.lg, flexGrow: 1, justifyContent: 'center' },
+  root: { flex: 1 },
+  chipBar: { flexGrow: 0 },
+  chipRow: { paddingHorizontal: space.lg, paddingVertical: space.md, gap: space.sm },
+  chip: {
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  chipActive: { backgroundColor: colors.accent, borderColor: colors.accent },
+  chipLabel: { fontSize: 14, color: colors.text },
+  chipLabelActive: { color: '#fff', fontWeight: '600' },
+  feed: { flex: 1 },
+  list: { paddingHorizontal: space.lg, paddingBottom: space.xxl },
+  suggest: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    padding: space.md,
+    marginHorizontal: space.lg,
+    marginBottom: space.sm,
+  },
+  suggestRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.sm },
+  suggestInput: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+    fontSize: 16,
+    color: colors.text,
+    backgroundColor: colors.bg,
+  },
+  suggestAdd: {
+    backgroundColor: colors.accent,
+    borderRadius: radius.sm,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+  },
+  suggestAddLabel: { color: '#fff', fontWeight: '600' },
+  suggestHint: { ...type.caption, marginTop: space.sm },
+  suggestChips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, marginTop: space.sm },
+  suggestChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
+    backgroundColor: colors.accentSoft,
+    borderRadius: 999,
+    paddingLeft: space.sm,
+    paddingRight: space.xs,
+    paddingVertical: 4,
+  },
+  suggestChipLabel: { fontSize: 14, color: colors.text },
+  suggestChipTr: { fontSize: 12, color: colors.muted },
+  row: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    padding: space.lg,
+    marginBottom: space.sm,
+  },
+  rowThreads: { marginBottom: 0, borderWidth: 0, borderRadius: radius.sm },
+  rowRead: { opacity: 0.6 },
+  rowHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: space.sm,
+  },
+  rowMeta: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  title: { marginTop: space.xs, fontSize: 18 },
+  preview: { marginTop: space.xs, color: colors.muted, fontSize: 15, lineHeight: 22 },
+  uninterested: {
+    width: 128,
+    marginBottom: space.sm,
+    marginLeft: space.sm,
+    borderRadius: radius.md,
+    backgroundColor: colors.danger,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: space.xs,
+    paddingHorizontal: space.sm,
+  },
+  uninterestedLabel: { color: '#fff', fontSize: 13, fontWeight: '600', textAlign: 'center' },
 });

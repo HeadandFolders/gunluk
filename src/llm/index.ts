@@ -1,15 +1,12 @@
 import type { Db } from '../db/client';
-import { getApiKey, getSetting, SETTING_KEYS } from '../db/repo/settings';
+import { effectiveSetting, getApiKey, getSetting, prefersOnDeviceModel, SETTING_KEYS } from '../db/repo/settings';
 import { createHttpProvider } from './http';
+import { createLocalProvider } from './local';
 import type { LlmProvider } from './types';
 
 /**
- * Resolves the correction backend from settings.
- *
- * Today this is always the HTTP provider, which covers OpenAI and any
- * OpenAI-compatible local server (Ollama, llama.cpp). The on-device llama.rn
- * provider will register here too, selected by a setting, so nothing upstream
- * of this function changes when it lands.
+ * Corrections, glosses, and question drafts use the GGUF loaded in the app.
+ * A non-local address saved in settings still talks HTTP.
  */
 export async function resolveProvider(db: Db): Promise<LlmProvider> {
   const [baseUrl, model, apiKey] = await Promise.all([
@@ -18,9 +15,12 @@ export async function resolveProvider(db: Db): Promise<LlmProvider> {
     getApiKey(),
   ]);
 
+  const url = effectiveSetting(SETTING_KEYS.llmBaseUrl, baseUrl);
+  if (prefersOnDeviceModel(url)) return createLocalProvider();
+
   return createHttpProvider({
-    baseUrl: baseUrl ?? '',
-    model: model ?? '',
+    baseUrl: url,
+    model: effectiveSetting(SETTING_KEYS.llmModel, model),
     apiKey: apiKey ?? undefined,
   });
 }

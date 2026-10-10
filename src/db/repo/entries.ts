@@ -43,6 +43,15 @@ export async function updateEntryBody(db: Db, id: string, bodyTr: string): Promi
     .where(eq(entry.id, id));
 }
 
+/** The learner's own-language note. Empty clears it. Does not change the Turkish word count. */
+export async function updateEntryNative(db: Db, id: string, bodyNative: string): Promise<void> {
+  const text = bodyNative.trim();
+  await db
+    .update(entry)
+    .set({ bodyNative: text ? bodyNative : null, updatedAt: Date.now() })
+    .where(eq(entry.id, id));
+}
+
 export async function setEntryStatus(db: Db, id: string, status: Entry['status']): Promise<void> {
   await db.update(entry).set({ status, updatedAt: Date.now() }).where(eq(entry.id, id));
 }

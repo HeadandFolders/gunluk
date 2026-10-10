@@ -1,166 +1,225 @@
-import { Stack } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Stack, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useDb } from '../../src/db/client';
 import {
-  getApiKey,
+  DEFAULT_LLM_MODEL,
+  getDeepApiKey,
   getSetting,
-  setApiKey,
+  setDeepApiKey,
   setSetting,
   SETTING_KEYS,
 } from '../../src/db/repo/settings';
-import { resolveProvider } from '../../src/llm';
-import { LlmError } from '../../src/llm/types';
+import { GEMINI_MODEL_CHOICES } from '../../src/llm/gemini';
+import { lanReachable } from '../../src/llm/deep';
+import { ModelBanner, useModelStatus } from '../../src/llm/ModelBanner';
 import { Button, Card, SectionLabel } from '../../src/ui/components';
 import { colors, radius, space, type } from '../../src/ui/theme';
 
-function Field({
-  label,
-  hint,
-  value,
-  onChangeText,
-  placeholder,
-  secure,
-}: {
-  label: string;
-  hint?: string;
-  value: string;
-  onChangeText: (v: string) => void;
-  placeholder?: string;
-  secure?: boolean;
-}) {
-  return (
-    <View style={styles.field}>
-      <Text style={type.label}>{label}</Text>
-      <TextInput
-        value={value}
-        onChangeText={onChangeText}
-        placeholder={placeholder}
-        placeholderTextColor={colors.muted}
-        style={styles.input}
-        autoCapitalize="none"
-        autoCorrect={false}
-        secureTextEntry={secure}
-      />
-      {hint ? <Text style={type.caption}>{hint}</Text> : null}
-    </View>
-  );
-}
-
 export default function LlmSettingsScreen() {
   const db = useDb();
+  const model = useModelStatus();
 
-  const [baseUrl, setBaseUrl] = useState('');
-  const [model, setModel] = useState('');
   const [key, setKey] = useState('');
-  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
-  const [testing, setTesting] = useState(false);
+  const [hasKey, setHasKey] = useState(false);
+  const [deepModel, setDeepModel] = useState<string>(GEMINI_MODEL_CHOICES[0].id);
+  const [lanUrl, setLanUrl] = useState('');
+  const [lanModel, setLanModel] = useState('');
+  const [lanState, setLanState] = useState<'unknown' | 'up' | 'down'>('unknown');
+  const [saved, setSaved] = useState(false);
 
-  useEffect(() => {
-    (async () => {
-      setBaseUrl((await getSetting(db, SETTING_KEYS.llmBaseUrl)) ?? '');
-      setModel((await getSetting(db, SETTING_KEYS.llmModel)) ?? '');
-      setKey((await getApiKey()) ?? '');
-    })();
-  }, [db]);
+  useFocusEffect(
+    useCallback(() => {
+      let alive = true;
+      (async () => {
+        const [stored, cloudModel, url, lan] = await Promise.all([
+          getDeepApiKey(),
+          getSetting(db, SETTING_KEYS.deepModel),
+          getSetting(db, SETTING_KEYS.deepLanBaseUrl),
+          getSetting(db, SETTING_KEYS.deepLanModel),
+        ]);
+        if (!alive) return;
+        setHasKey(Boolean(stored));
+        if (cloudModel) setDeepModel(cloudModel);
+        setLanUrl(url ?? '');
+        setLanModel(lan ?? '');
+      })();
+      return () => {
+        alive = false;
+      };
+    }, [db]),
+  );
 
   async function save() {
-    await setSetting(db, SETTING_KEYS.llmBaseUrl, baseUrl.trim());
-    await setSetting(db, SETTING_KEYS.llmModel, model.trim());
-    await setApiKey(key.trim());
-    setStatus({ ok: true, text: 'Kaydedildi.' });
+    if (key.trim()) {
+      await setDeepApiKey(key.trim());
+      setHasKey(true);
+      setKey('');
+    }
+    await setSetting(db, SETTING_KEYS.deepModel, deepModel);
+    await setSetting(db, SETTING_KEYS.deepLanBaseUrl, lanUrl.trim());
+    await setSetting(db, SETTING_KEYS.deepLanModel, lanModel.trim());
+    setSaved(true);
+    setTimeout(() => setSaved(false), 2000);
   }
 
-  async function test() {
-    await save();
-    setTesting(true);
-    setStatus(null);
-    try {
-      const provider = await resolveProvider(db);
-      const res = await provider.complete({
-        messages: [{ role: 'user', content: 'Yalnızca "tamam" yaz.' }],
-        maxTokens: 8,
-      });
-      setStatus({ ok: true, text: `Bağlantı başarılı: "${res.text.trim().slice(0, 40)}"` });
-    } catch (e) {
-      setStatus({
-        ok: false,
-        text: e instanceof LlmError ? e.message : 'Bağlantı kurulamadı.',
-      });
-    } finally {
-      setTesting(false);
-    }
+  async function testLan() {
+    setLanState('unknown');
+    setLanState((await lanReachable(lanUrl.trim())) ? 'up' : 'down');
+  }
+
+  async function clearKey() {
+    await setDeepApiKey('');
+    setHasKey(false);
   }
 
   return (
     <ScrollView contentContainerStyle={styles.content}>
       <Stack.Screen options={{ title: 'Düzeltme modeli' }} />
 
-      <SectionLabel>Bağlantı</SectionLabel>
+      <SectionLabel>Telefondaki model</SectionLabel>
       <Card>
-        <Field
-          label="Adres"
-          value={baseUrl}
-          onChangeText={setBaseUrl}
-          placeholder="https://api.openai.com/v1"
-          hint="Bilgisayarındaki Ollama için: http://<bilgisayarın-IP>:11434/v1"
-        />
-        <Field
-          label="Model"
-          value={model}
-          onChangeText={setModel}
-          placeholder="gpt-4.1-mini"
-          hint="Ollama'da örneğin: cere-llama-3-8b-tr"
-        />
-        <Field
-          label="API anahtarı"
-          value={key}
-          onChangeText={setKey}
-          placeholder="sk-…"
-          secure
-          hint="Cihazın güvenli deposunda saklanır. Yerel modellerde boş bırakılabilir."
-        />
+        <Text style={type.body}>{DEFAULT_LLM_MODEL}</Text>
+        <Text style={[type.caption, { marginTop: space.sm }]}>
+          VNGRS’nin Türkçe modeli. Uygulama açılınca yüklenir ve bu ziyaret
+          boyunca açık kalır. İnternet gerekmez. Ek ve yazım hatalarını bulur;
+          kelime seçimi için derin kontrolü kullan.
+        </Text>
+        {model.phase === 'ready' || model.phase === 'idle' ? (
+          <Text style={[type.caption, { marginTop: space.sm, color: phaseColor(model.phase) }]}>
+            {model.phase === 'ready' ? 'Hazır' : 'Yükleniyor…'}
+          </Text>
+        ) : null}
       </Card>
 
-      <View style={styles.actions}>
-        <Button label={testing ? 'Deneniyor…' : 'Kaydet ve dene'} icon="flash-outline" onPress={test} />
-      </View>
-
-      {testing ? <ActivityIndicator color={colors.accent} /> : null}
-
-      {status ? (
-        <Text
-          style={[
-            type.caption,
-            { marginTop: space.md, color: status.ok ? colors.success : colors.danger },
-          ]}
-        >
-          {status.text}
+      <SectionLabel>Derin kontrol</SectionLabel>
+      <Card>
+        <Text style={type.caption}>
+          Daha büyük bir model yazıyı bütün olarak okur: yanlış bağlamda
+          kullanılan kelimeleri ve doğal olmayan ifadeleri de söyler. Önce
+          Gemini’ye gider; anahtar yoksa, kota dolmuşsa veya ağ yoksa
+          bilgisayardaki modele düşer.
         </Text>
-      ) : null}
+      </Card>
 
-      <Text style={[type.caption, styles.note]}>
-        Bu geçici bir çözüm. Cihaz üstünde çalışan Türkçe modeli eklendiğinde düzeltmeler
-        internet olmadan da çalışacak.
-      </Text>
+      <Card>
+        <Text style={type.label}>Gemini anahtarı</Text>
+        <Text style={[type.caption, { marginTop: space.xs }]}>
+          aistudio.google.com/apikey adresinden ücretsiz alınır. Günde 1.500
+          isteğe kadar ücretsizdir; günlük bir derin kontrol bunun çok altında
+          kalır.
+        </Text>
+        <TextInput
+          value={key}
+          onChangeText={setKey}
+          placeholder={hasKey ? 'Kayıtlı — değiştirmek için yeni anahtar yaz' : 'AIza…'}
+          placeholderTextColor={colors.muted}
+          style={styles.input}
+          autoCapitalize="none"
+          autoCorrect={false}
+          secureTextEntry
+        />
+        {hasKey ? (
+          <Pressable onPress={clearKey} hitSlop={8}>
+            <Text style={[type.caption, { color: colors.danger, marginTop: space.sm }]}>
+              Anahtarı sil
+            </Text>
+          </Pressable>
+        ) : null}
+
+        <Text style={[type.label, { marginTop: space.lg }]}>Gemini modeli</Text>
+        <View style={styles.choices}>
+          {GEMINI_MODEL_CHOICES.map((choice) => (
+            <Pressable
+              key={choice.id}
+              onPress={() => setDeepModel(choice.id)}
+              style={[styles.choice, deepModel === choice.id && styles.choiceOn]}
+            >
+              <Text style={[type.caption, deepModel === choice.id && styles.choiceOnLabel]}>
+                {choice.label}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+
+        <Text style={[type.caption, { marginTop: space.md, color: colors.muted }]}>
+          Derin kontrolde yazdığın metin Google’a gider. Günlüğün telefonda
+          kalsın istersen yalnızca bilgisayar adresini doldur.
+        </Text>
+      </Card>
+
+      <Card>
+        <Text style={type.label}>Bilgisayardaki model (isteğe bağlı)</Text>
+        <Text style={[type.caption, { marginTop: space.xs }]}>
+          LM Studio’da sunucuyu açıp adresi yaz. Aynı Wi-Fi’dayken buraya gider,
+          hiçbir şey internete çıkmaz.
+        </Text>
+        <TextInput
+          value={lanUrl}
+          onChangeText={setLanUrl}
+          placeholder="http://192.168.1.103:1234/v1"
+          placeholderTextColor={colors.muted}
+          style={styles.input}
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="url"
+        />
+        <TextInput
+          value={lanModel}
+          onChangeText={setLanModel}
+          placeholder="qwen3.5-9b"
+          placeholderTextColor={colors.muted}
+          style={styles.input}
+          autoCapitalize="none"
+          autoCorrect={false}
+        />
+        {lanUrl.trim() ? (
+          <Pressable onPress={testLan} hitSlop={8}>
+            <Text style={[type.caption, { color: colors.accent, marginTop: space.sm }]}>
+              {lanState === 'up'
+                ? 'Bağlandı'
+                : lanState === 'down'
+                  ? 'Ulaşılamadı — LM Studio sunucusu açık mı?'
+                  : 'Bağlantıyı dene'}
+            </Text>
+          </Pressable>
+        ) : null}
+      </Card>
+
+      <Button label={saved ? 'Kaydedildi' : 'Kaydet'} icon="save-outline" onPress={save} />
+
+      <ModelBanner />
     </ScrollView>
   );
 }
 
+function phaseColor(phase: string): string {
+  if (phase === 'ready') return colors.success;
+  if (phase === 'error') return colors.danger;
+  return colors.muted;
+}
+
 const styles = StyleSheet.create({
-  content: { padding: space.lg, paddingBottom: space.xxl },
-  field: { marginBottom: space.lg, gap: space.xs },
+  content: { padding: space.lg, paddingBottom: space.xxl, gap: space.lg },
   input: {
+    marginTop: space.sm,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.sm,
     paddingHorizontal: space.md,
-    paddingVertical: space.md,
-    fontSize: 16,
+    paddingVertical: space.sm,
     color: colors.text,
-    backgroundColor: colors.bg,
+    fontSize: 15,
   },
-  actions: { marginTop: space.lg },
-  note: { marginTop: space.xl, lineHeight: 20 },
+  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.sm },
+  choice: {
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  choiceOn: { backgroundColor: colors.accentSoft, borderColor: colors.accent },
+  choiceOnLabel: { color: colors.accent, fontWeight: '600' },
 });
