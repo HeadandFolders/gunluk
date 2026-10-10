@@ -41,6 +41,19 @@ export interface ScourResult {
  * weights survive.
  */
 export async function scourFeeds(db: Db, signal?: AbortSignal): Promise<ScourResult> {
+  if (!signal && inflight) return inflight;
+  const run = scourFeedsNow(db, signal);
+  if (signal) return run;
+  inflight = run;
+  void run.finally(() => {
+    if (inflight === run) inflight = null;
+  });
+  return run;
+}
+
+let inflight: Promise<ScourResult> | null = null;
+
+async function scourFeedsNow(db: Db, signal?: AbortSignal): Promise<ScourResult> {
   const startedAt = Date.now();
   const sources = (await db.select().from(source).where(eq(source.active, true))).filter(
     (row) => !isSocialSource(row.id),
@@ -69,6 +82,7 @@ export async function scourFeeds(db: Db, signal?: AbortSignal): Promise<ScourRes
         if (await insertEntry(db, row.id, entry)) added++;
       }
     }
+    await new Promise((resolve) => setTimeout(resolve, 0));
   }
 
   await recordAgentRun(db, {

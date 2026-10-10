@@ -6,11 +6,9 @@ import {
   createPrompt,
   deletePrompt,
   dislikePrompt,
-  getPromptsFor,
   listDislikedPrompts,
   listUnusedFrom,
   listUnusedPrompts,
-  reschedulePrompt,
 } from '../db/repo/prompts';
 import { FORMER_LLM_BASE_URL, FORMER_LLM_MODEL, getSetting, SETTING_KEYS } from '../db/repo/settings';
 import { foldTr, isoDate, lowerTr } from '../lib/turkish';
@@ -21,7 +19,8 @@ import { LlmError, type LlmProvider } from '../llm/types';
 import { isUnmetered } from './wifi';
 
 const AGENT = 'questions';
-const STOCK = 5;
+/** Questions kept ready for the day, so a swipe always has another one. */
+const DAY_SIZE = 10;
 const COOL_OK_MS = 30 * 60 * 1000;
 const COOL_ERR_MS = 10 * 60 * 1000;
 
@@ -63,6 +62,54 @@ const SAFIN: { tr: string; en: string }[] = [
     tr: 'Korkmasaydın bu ay neyi denemek isterdin?',
     en: 'What would you want to try this month if you were not afraid?',
   },
+  {
+    tr: 'Bugün hangi anda kendi sesini başkasının sesinden ayırdın?',
+    en: 'At what moment today did you tell your own voice from someone else’s?',
+  },
+  {
+    tr: 'Kime karşı hâlâ eski bir rolü sürdürüyorsun?',
+    en: 'With whom are you still playing an old role?',
+  },
+  {
+    tr: 'Bugün seni yoran düşünce doğru olmasa ne değişirdi?',
+    en: 'What would change if the thought that tired you today were not true?',
+  },
+  {
+    tr: 'Hangi alışkanlığın seni olduğun kişi sanmana yardım ediyor?',
+    en: 'Which habit helps you believe you are the person you think you are?',
+  },
+  {
+    tr: 'Bu ay hangi konuda daha dürüst olmak istiyorsun?',
+    en: 'Where do you want to be more honest this month?',
+  },
+  {
+    tr: 'Neyi ertelediğinde aslında kendinden ne saklıyorsun?',
+    en: 'When you put something off, what are you hiding from yourself?',
+  },
+  {
+    tr: 'Bugün kimin beklentisi senin kararını değiştirdi?',
+    en: 'Whose expectation changed a decision you made today?',
+  },
+  {
+    tr: 'Hangi konuda affetmeyi bekletiyorsun?',
+    en: 'Where are you still withholding forgiveness?',
+  },
+  {
+    tr: 'Bu hafta hangi seçimde kendi isteğini sona bıraktın?',
+    en: 'In which choice this week did you put your own wish last?',
+  },
+  {
+    tr: 'Seni en çok hangi cümle, söylemeden durduruyor?',
+    en: 'Which sentence stops you before you say it?',
+  },
+  {
+    tr: 'Bugün neyi kontrol etmeye çalışırken aslında korkunu besledin?',
+    en: 'What did you try to control today in a way that fed your fear?',
+  },
+  {
+    tr: 'Hangi ilişki seni olduğundan daha küçük tutuyor?',
+    en: 'Which relationship keeps you smaller than you are?',
+  },
 ];
 
 function acceptable(raw: string): boolean {
@@ -70,45 +117,61 @@ function acceptable(raw: string): boolean {
 }
 
 /**
- * Makes sure today shows a real question.
- * Drops the phone model's statements and diary fillers first, then uses a
- * stocked question or one written in Albert Safin's style.
+ * Makes sure today has a full set of questions ready.
+ * Drops the phone model's statements and diary fillers first, then fills
+ * from the local bank so a swipe never lands on an empty day.
  */
 export async function ensureTodayQuestion(db: Db): Promise<void> {
   await removeQuotedPrompts(db);
   await retireWeakPrompts(db);
-  const today = isoDate();
-  const unused = await listUnusedPrompts(db);
-  if (unused.some((p) => p.scheduledFor === today && acceptable(p.textTr))) return;
-
-  const future = unused.find((p) => p.scheduledFor > today && acceptable(p.textTr));
-  if (future) {
-    await reschedulePrompt(db, future.id, today);
-    return;
-  }
-
-  await placeSafin(db, today, unused.map((p) => p.textTr));
+  await fillToday(db);
 }
 
 /**
  * Swipe on the day screen. The question is remembered as disliked, and
- * another one takes its place immediately.
+ * another one from today's prepared set takes its place.
  */
 export async function dismissQuestion(db: Db, id: string): Promise<void> {
   await dislikePrompt(db, id);
+  await fillToday(db);
+}
+
+/** Keeps ten acceptable questions scheduled for today, without a model call. */
+async function fillToday(db: Db): Promise<void> {
   const today = isoDate();
   const unused = await listUnusedPrompts(db);
-  const future = unused.find((p) => p.scheduledFor > today && acceptable(p.textTr));
-  if (future) {
-    await reschedulePrompt(db, future.id, today);
-    return;
-  }
-  const disliked = await listDislikedPrompts(db);
-  await placeSafin(
-    db,
-    today,
-    [...unused.map((p) => p.textTr), ...disliked.map((p) => p.textTr)],
+  const disliked = await listDislikedPrompts(db, 40);
+  const avoid = new Set(
+    [
+      ...unused.map((p) => p.textTr),
+      ...disliked.filter((p) => p.scheduledFor === today).map((p) => p.textTr),
+    ].map((text) => foldTr(text.trim())),
   );
+  let have = unused.filter((p) => p.scheduledFor === today && acceptable(p.textTr)).length;
+  let salt = have;
+  while (have < DAY_SIZE) {
+    const pick = pickFresh(avoid, salt);
+    if (!pick) break;
+    await createPrompt(db, {
+      textTr: pick.tr,
+      textNative: pick.en,
+      scheduledFor: today,
+      origin: 'agent-local',
+      rationale: 'safin',
+    });
+    avoid.add(foldTr(pick.tr.trim()));
+    have += 1;
+    salt += 1;
+  }
+}
+
+function pickFresh(avoid: Set<string>, salt: number): { tr: string; en: string } | null {
+  for (let i = 0; i < SAFIN.length; i++) {
+    const item = SAFIN[(salt + i) % SAFIN.length];
+    if (!item || avoid.has(foldTr(item.tr.trim())) || !acceptable(item.tr)) continue;
+    return item;
+  }
+  return null;
 }
 
 /**
@@ -120,8 +183,8 @@ export async function refillQuestions(db: Db, opts: { force?: boolean } = {}): P
   const today = isoDate();
   await retireWeakPrompts(db);
   const unused = await listUnusedFrom(db, today);
-  const stocked = unused.filter((p) => p.rationale !== 'safin' && acceptable(p.textTr));
-  if (!opts.force && stocked.length >= STOCK) return 0;
+  const stocked = unused.filter((p) => p.scheduledFor === today && acceptable(p.textTr));
+  if (!opts.force && stocked.length >= DAY_SIZE) return 0;
   if (!opts.force && !(await isUnmetered())) return 0;
 
   const last = await latestAgentRun(db, AGENT);
@@ -285,31 +348,6 @@ async function removeQuotedPrompts(db: Db): Promise<void> {
     if (row.origin === 'user' || row.rationale === 'safin') continue;
     if (quotesJournal(row.textTr, bodies)) await deletePrompt(db, row.id);
   }
-}
-
-async function placeSafin(db: Db, date: string, existing: string[]): Promise<void> {
-  const disliked = await listDislikedPrompts(db);
-  const avoid = new Set(
-    [...existing, ...disliked.map((row) => row.textTr)].map((text) => foldTr(text)),
-  );
-  const pick = pickSafin(avoid, date);
-  await createPrompt(db, {
-    textTr: pick.tr,
-    textNative: pick.en,
-    scheduledFor: date,
-    origin: 'agent-local',
-    rationale: 'safin',
-  });
-}
-
-function pickSafin(avoid: Set<string>, salt: string): { tr: string; en: string } {
-  let n = 0;
-  for (const ch of salt) n += ch.charCodeAt(0);
-  for (let i = 0; i < SAFIN.length; i++) {
-    const item = SAFIN[(n + i) % SAFIN.length];
-    if (item && !avoid.has(foldTr(item.tr))) return item;
-  }
-  return SAFIN[n % SAFIN.length] ?? SAFIN[0];
 }
 
 function tooClose(question: string, other: string): boolean {

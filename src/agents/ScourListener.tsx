@@ -8,9 +8,9 @@ import { getScourSchedule, isScourEnabled } from '../db/repo/scour';
 import { announceNewArticles, applySchedule, askToScour, onWifi } from './schedule';
 import { lastScourAt, scourFeeds } from './scour';
 import { markScourAsked } from '../db/repo/scour';
+import { ARTICLES_CHANGED, startUserScour } from './user-scour';
 
-/** Read screens listen for this to reload after a fetch. */
-export const ARTICLES_CHANGED = 'articles-changed';
+export { ARTICLES_CHANGED };
 
 /**
  * The foreground half of the daily fetch.
@@ -64,15 +64,32 @@ export function ScourListener() {
       }
     })();
 
-    const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+    const seen = new Set<string>();
+
+    function openFromTap(response: Notifications.NotificationResponse) {
       const action = response.notification.request.content.data?.action;
-      if (action === 'scour') {
+      if (action === 'open-read') {
         router.navigate('/(tabs)/read');
-        void run().catch(() => undefined);
-      } else if (action === 'open-read') {
-        router.navigate('/(tabs)/read');
+        return;
       }
+      if (action !== 'scour') return;
+      const id = response.notification.request.identifier;
+      if (seen.has(id)) return;
+      seen.add(id);
+      void Notifications.dismissNotificationAsync(id).catch(() => undefined);
+      void Notifications.clearLastNotificationResponseAsync().catch(() => undefined);
+      router.navigate('/(tabs)/read');
+      startUserScour(db);
+    }
+
+    void Notifications.getLastNotificationResponseAsync().then((last) => {
+      if (!last) return;
+      const age = Date.now() - last.notification.date;
+      if (age > 2 * 60_000) return;
+      openFromTap(last);
     });
+
+    const sub = Notifications.addNotificationResponseReceivedListener(openFromTap);
 
     return () => {
       alive = false;

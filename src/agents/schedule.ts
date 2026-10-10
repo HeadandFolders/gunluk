@@ -102,7 +102,7 @@ export async function askToScour(): Promise<void> {
   await Notifications.scheduleNotificationAsync({
     content: {
       title: 'Wi-Fi’dasın',
-      body: 'Bugünün yazıları alınmadı. Şimdi aramak için dokun.',
+      body: 'Dokun. Yazılar arkada alınır.',
       data: { action: 'scour' },
     },
     trigger: null,
@@ -119,6 +119,31 @@ export async function announceNewArticles(count: number): Promise<void> {
       data: { action: 'open-read' },
     },
     trigger: null,
+  });
+}
+
+const DONE_CHANNEL = 'scour-done';
+
+/** The notice after a tap-started fetch, whether or not anything new arrived. */
+export async function announceFeedReady(added: number | null): Promise<void> {
+  if (!(await Notifications.getPermissionsAsync()).granted) return;
+  await Notifications.setNotificationChannelAsync(DONE_CHANNEL, {
+    name: 'Akış güncellendi',
+    importance: Notifications.AndroidImportance.HIGH,
+    sound: 'default',
+  }).catch(() => undefined);
+  const found = added != null && added > 0;
+  await Notifications.scheduleNotificationAsync({
+    content: {
+      title: found ? 'Akış güncellendi!' : 'Akış kontrol edildi',
+      body: found ? 'Göz atmaya değer.' : added == null ? 'Arama tamamlanamadı.' : 'Yeni yazı yok.',
+      data: { action: 'open-read' },
+    },
+    trigger: {
+      type: Notifications.SchedulableTriggerInputTypes.DATE,
+      date: new Date(Date.now() + 400),
+      channelId: DONE_CHANNEL,
+    },
   });
 }
 

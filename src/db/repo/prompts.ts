@@ -9,7 +9,8 @@ export async function getPromptsFor(db: Db, date = isoDate()): Promise<Prompt[]>
   return db
     .select()
     .from(prompt)
-    .where(and(eq(prompt.scheduledFor, date), eq(prompt.disliked, false)));
+    .where(and(eq(prompt.scheduledFor, date), eq(prompt.disliked, false)))
+    .orderBy(asc(prompt.id));
 }
 
 export async function getPrompt(db: Db, id: string): Promise<Prompt | undefined> {

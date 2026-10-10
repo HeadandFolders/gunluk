@@ -1,0 +1,37 @@
+import { DeviceEventEmitter } from 'react-native';
+
+import type { Db } from '../db/client';
+import { startScourKeepAlive, stopScourKeepAlive } from './keep-alive';
+import { announceFeedReady } from './schedule';
+import { scourFeeds } from './scour';
+
+/** Read screens listen for this to reload after a fetch. */
+export const ARTICLES_CHANGED = 'articles-changed';
+
+let running: Promise<void> | null = null;
+
+/**
+ * Starts the feed fetch and returns immediately. A foreground notice keeps it
+ * going after the app is left, and a second notice arrives when it finishes.
+ */
+export function startUserScour(db: Db): void {
+  if (running) return;
+  running = (async () => {
+    try {
+      await startScourKeepAlive();
+    } catch {
+      // The fetch still runs while the app stays open.
+    }
+    try {
+      const result = await scourFeeds(db);
+      DeviceEventEmitter.emit(ARTICLES_CHANGED);
+      await announceFeedReady(result.added);
+    } catch {
+      await announceFeedReady(null);
+    } finally {
+      await stopScourKeepAlive();
+    }
+  })().finally(() => {
+    running = null;
+  });
+}

@@ -91,10 +91,14 @@ export default function TodayScreen() {
   }
 
   async function dislike(id: string) {
-    setPrompts((prev) => prev?.filter((row) => row.id !== id) ?? prev);
-    await dismissQuestion(db, id);
-    setPrompts(await getPromptsFor(db));
+    try {
+      await dismissQuestion(db, id);
+    } finally {
+      setPrompts(await getPromptsFor(db));
+    }
   }
+
+  const shown = prompts?.find((p) => isShownQuestion(p.textTr)) ?? null;
 
   return (
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
@@ -103,17 +107,15 @@ export default function TodayScreen() {
       <Text style={[type.title, { marginTop: space.xl }]}>Bugün ne yazacaksın?</Text>
 
       <View style={styles.block}>
-        <SectionLabel>Günün soruları</SectionLabel>
+        <SectionLabel>Günün sorusu</SectionLabel>
         <Text style={[type.caption, styles.hint]}>Beğenmezsen sola kaydır. Yerine başka bir soru gelir.</Text>
-        {prompts === null ? null : prompts.filter((p) => isShownQuestion(p.textTr)).length === 0 ? (
+        {prompts === null ? null : shown == null ? (
           <Card>
             <Text style={type.body}>Soru hazırlanamadı.</Text>
             <Text style={[type.caption, { marginTop: space.sm }]}>Şimdilik serbest yazabilirsin.</Text>
           </Card>
         ) : (
-          prompts.filter((p) => isShownQuestion(p.textTr)).map((p) => (
-            <QuestionCard key={p.id} item={p} onOpen={startEntry} onDislike={(id) => void dislike(id)} />
-          ))
+          <QuestionCard key={shown.id} item={shown} onOpen={startEntry} onDislike={(id) => void dislike(id)} />
         )}
       </View>
 

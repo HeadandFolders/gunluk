@@ -70,8 +70,8 @@ export default function QuestionsScreen() {
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <Stack.Screen options={{ title: 'Soru listesi' }} />
       <Text style={[type.caption, styles.note]}>
-        Sorular Albert Safin’in açık soruları gibi kurulur. Liste bilgisayardaki eski modelle
-        dolar; telefondaki model kullanılmaz. Beğenmediğini bugünün ekranında kaydır.
+        Her gün için on soru telefonda hazır durur. Beğenmediğini bugünün ekranında kaydır;
+        sıradaki soru hazır olanlardan gelir.
       </Text>
       <Button
         label={busy ? 'Yazılıyor…' : 'Yeni sorular'}
