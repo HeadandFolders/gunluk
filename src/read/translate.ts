@@ -1,8 +1,12 @@
+import { isOnline, isUnmetered } from '../agents/wifi';
 import type { Db } from '../db/client';
-import { getStoredGloss, saveGloss } from '../db/repo/vocab';
+import { effectiveSetting, getDeepApiKey, getSetting, SETTING_KEYS } from '../db/repo/settings';
+import { saveGloss } from '../db/repo/vocab';
 import { lowerTr } from '../lib/turkish';
-import { resolveProvider } from '../llm';
-import { LlmError } from '../llm/types';
+import { createLocalProvider } from '../llm/local';
+import { createCloudProvider, isGeminiBase } from '../llm/providers';
+import { LlmError, type LlmProvider, type LlmRequest } from '../llm/types';
+import { lookupGloss } from './gloss';
 
 const memory = new Map<string, string>();
 const inflight = new Map<string, Promise<string>>();
@@ -21,9 +25,8 @@ export function cachedGloss(raw: string): string | null {
 }
 
 /**
- * English gloss for one Turkish word from the on-phone model.
- * A short phrase is allowed, because a suffixed form is still one word.
- * The request is not cancelled when the reader re-renders.
+ * English gloss for one Turkish word.
+ * The offline dictionary answers first. A miss asks the saved API for one English word.
  */
 export function translateWord(db: Db, raw: string): Promise<string> {
   const word = glossKey(raw);
@@ -43,29 +46,7 @@ export function translateWord(db: Db, raw: string): Promise<string> {
 }
 
 async function fetchGloss(db: Db, word: string, surface: string): Promise<string> {
-  const stored = await getStoredGloss(db, word);
-  if (stored) {
-    memory.set(word, stored);
-    return stored;
-  }
-
-  const provider = await resolveProvider(db);
-  const response = await provider.complete({
-    messages: [
-      {
-        role: 'system',
-        content:
-          'Translate one Turkish word into English, word for word, including the meaning of any suffix. Reply with only the English gloss: at most four words. No punctuation. No explanation. No Turkish.',
-      },
-      { role: 'user', content: word },
-    ],
-    temperature: 0,
-    maxTokens: 24,
-  });
-
-  const gloss = cleanGloss(response.text);
-  if (!gloss) throw new LlmError('Model boş yanıt döndürdü.', 'protocol');
-
+  const gloss = lookupGloss(surface) ?? lookupGloss(word) ?? (await glossFromApi(db, surface));
   memory.set(word, gloss);
   try {
     await saveGloss(db, word, gloss, surface);
@@ -75,7 +56,33 @@ async function fetchGloss(db: Db, word: string, surface: string): Promise<string
   return gloss;
 }
 
-/** Natural English for one Turkish sentence. Separate from the word-for-word gloss. */
+/** One English word from the saved API key. The phone model is not asked. */
+async function glossFromApi(db: Db, surface: string): Promise<string> {
+  if (!(await isOnline())) {
+    throw new LlmError('Sözlükte yok. Çeviri için bağlantı gerekir.', 'network');
+  }
+  const cloud = await cloudProvider(db);
+  if (!cloud) throw new LlmError('Sözlükte yok. Çeviri için API anahtarı gerekir.', 'config');
+  const gemini = isGeminiBase(effectiveSetting(SETTING_KEYS.deepBaseUrl, await getSetting(db, SETTING_KEYS.deepBaseUrl)));
+  const response = await cloud.complete({
+    messages: [
+      {
+        role: 'system',
+        content:
+          'Translate the Turkish word into English. Reply with one English word and nothing else. No article, no punctuation, no explanation.',
+      },
+      { role: 'user', content: surface.slice(0, 80) },
+    ],
+    temperature: 0,
+    // Gemini spends part of this budget on thinking before the visible word.
+    maxTokens: gemini ? 64 : 8,
+  });
+  const text = cleanWord(response.text);
+  if (!text) throw new LlmError('Model boş yanıt döndürdü.', 'protocol');
+  return text;
+}
+
+/** Word-for-word English for one full Turkish sentence. */
 export function translateSentence(db: Db, raw: string): Promise<string> {
   const sentence = raw.trim().replace(/\s+/g, ' ').slice(0, 400);
   if (!sentence) return Promise.reject(new LlmError('Cümle boş.', 'config'));
@@ -99,44 +106,89 @@ export function cachedSentence(raw: string): string | null {
 }
 
 async function fetchSentence(db: Db, sentence: string): Promise<string> {
-  const provider = await resolveProvider(db);
-  const response = await provider.complete({
+  const request: LlmRequest = {
     messages: [
       {
-        role: 'system',
+        role: 'user',
         content:
-          'Translate the Turkish sentence into natural English. Reply with only the English sentence. No Turkish. No explanation.',
+          'Translate every word of the Turkish sentence into English, in the same order. Do not summarize and do not stop early. Output one complete English sentence only. No numbering. No notes. No Turkish.\n\n' +
+          sentence,
       },
-      { role: 'user', content: sentence },
     ],
     temperature: 0,
-    maxTokens: 80,
-  });
-  const text = cleanSentence(response.text);
-  if (!text) throw new LlmError('Model boş yanıt döndürdü.', 'protocol');
+    maxTokens: 220,
+  };
+  let text = '';
+  if (await isUnmetered()) {
+    const cloud = await cloudProvider(db);
+    if (cloud) {
+      try {
+        const response = await cloud.complete({ ...request, maxTokens: 1024 });
+        text = cleanSentence(response.text);
+      } catch (err) {
+        if (!(err instanceof LlmError)) throw err;
+      }
+    }
+  }
+  if (!text) {
+    const response = await createLocalProvider().complete(request);
+    text = cleanSentence(response.text);
+  }
+  if (!text) throw new LlmError('Çeviri alınamadı.', 'protocol');
   sentences.set(sentence, text);
   return text;
 }
 
-function cleanSentence(raw: string): string {
-  let text = raw.trim().split(/\r?\n/)[0] ?? '';
-  text = text.replace(/^```(?:\w+)?/, '').replace(/```$/, '').trim();
-  text = text.replace(/^(english|translation)\s*:\s*/i, '');
-  text = text.replace(/^["'`“”]+|["'`“”]+$/g, '').trim();
-  if (text.length > 280) text = `${text.slice(0, 277).trim()}…`;
-  return text;
+async function cloudProvider(db: Db): Promise<LlmProvider | null> {
+  const key = await getDeepApiKey();
+  if (!key) return null;
+  const [model, baseUrl] = await Promise.all([
+    getSetting(db, SETTING_KEYS.deepModel),
+    getSetting(db, SETTING_KEYS.deepBaseUrl),
+  ]);
+  const base = effectiveSetting(SETTING_KEYS.deepBaseUrl, baseUrl);
+  if (base.includes('{account_id}')) return null;
+  return createCloudProvider({
+    apiKey: key,
+    model: effectiveSetting(SETTING_KEYS.deepModel, model),
+    baseUrl: base,
+  });
 }
 
-/** Keep the first short English phrase when a small model adds extra prose. */
-function cleanGloss(raw: string): string {
+const WORD_FILLER = new Set(['a', 'an', 'the', 'to']);
+
+/** First real English word, after labels, quotes, and articles. */
+function cleanWord(raw: string): string {
   let text = raw.trim().split(/\r?\n/)[0] ?? '';
-  text = text.replace(/^```(?:\w+)?/, '').replace(/```$/, '').trim();
-  text = text.replace(/^(english|translation|gloss|meaning)\s*:\s*/i, '');
-  text = text.replace(/^["'`“”«»]+|["'`“”«»]+$/g, '');
-  text = (text.split(/[|/]/)[0] ?? text).replace(/[.!?;:]+$/g, '').replace(/\s+/g, ' ').trim();
-  if (text.length > 40) {
-    const clipped = text.slice(0, 40).replace(/\s+\S*$/, '').trim();
-    text = clipped || text.slice(0, 40).trim();
+  text = text.replace(/```/g, '').trim();
+  text = text.replace(/^(english|translation|meaning|word)\s*:\s*/i, '');
+  text = text.replace(/^["'`“”]+|["'`“”]+$/g, '').trim();
+  const words = text
+    .split(/[^A-Za-z'-]+/)
+    .map((part) => part.replace(/^['-]+|['-]+$/g, ''))
+    .filter(Boolean);
+  const picked = words.find((part) => !WORD_FILLER.has(part.toLowerCase())) ?? words[0] ?? '';
+  return picked.toLowerCase();
+}
+
+function cleanSentence(raw: string): string {
+  const chunks = raw
+    .replace(/```/g, ' ')
+    .split(/\n+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  for (let i = chunks.length - 1; i >= 0; i--) {
+    const line = chunks[i].replace(/^\d+[.)]\s*/, '').replace(/^["'`“”]+|["'`“”]+$/g, '').trim();
+    if (!isEnglishTranslation(line)) continue;
+    return line;
   }
-  return text;
+  return '';
+}
+
+/** A finished English sentence, not the model's notes, a number, or the Turkish source. */
+function isEnglishTranslation(line: string): boolean {
+  if (/the user wants|turkish sentence|one-sentence|output only|translate every word/i.test(line)) return false;
+  if (/[çğıöşüıİ]/.test(line)) return false;
+  if (!/[.!?]$/.test(line)) return false;
+  return (line.match(/[A-Za-z]/g) ?? []).length >= 8;
 }

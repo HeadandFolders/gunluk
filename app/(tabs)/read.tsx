@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   DeviceEventEmitter,
   FlatList,
+  InteractionManager,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -51,7 +52,7 @@ function Chip({ label, active, onPress }: { label: string; active: boolean; onPr
   );
 }
 
-function ArticleRow({
+const ArticleRow = memo(function ArticleRow({
   item,
   topicLabel,
   onUninterested,
@@ -64,7 +65,9 @@ function ArticleRow({
   const fired = useRef(false);
   const card = (
     <Pressable
-      onPress={() => router.push(`/article/${item.id}`)}
+      onPress={() =>
+        router.push({ pathname: '/article/[id]', params: { id: item.id, title: item.title } })
+      }
       style={({ pressed }) => [
         styles.row,
         threads && styles.rowThreads,
@@ -119,7 +122,7 @@ function ArticleRow({
       {threads ? <ThreadsFrame>{card}</ThreadsFrame> : card}
     </Swipeable>
   );
-}
+});
 
 function SuggestionBox({
   suggestions,
@@ -200,26 +203,25 @@ export default function ReadScreen() {
       if (next) return rows.filter((row) => row.topic === next);
       return rows;
     };
-    let nextArticles: ArticleListItem[] = [];
-    try {
-      nextArticles = keep(await listArticles(db, query));
-    } catch {
-      nextArticles = [];
-    }
-    if (nextArticles.length === 0 && next == null) {
-      await ensureReadingPack(sqlite);
-      if (ticket !== request.current) return;
+    const listed = async () => {
       try {
-        nextArticles = keep(await listArticles(db, query));
+        return keep(await listArticles(db, query));
       } catch {
-        nextArticles = [];
+        return [] as ArticleListItem[];
       }
-    }
-    const [nextTopics, nextSuggestions, pending] = await Promise.all([
+    };
+    let [nextArticles, nextTopics, nextSuggestions, pending] = await Promise.all([
+      listed(),
       listTopics(db),
       listSuggestions(db),
       pendingShareCount(db),
     ]);
+    if (ticket !== request.current) return;
+    if (nextArticles.length === 0 && next == null) {
+      await ensureReadingPack(sqlite);
+      if (ticket !== request.current) return;
+      nextArticles = await listed();
+    }
     if (ticket !== request.current) return;
     setTopics(nextTopics);
     setSuggestions(nextSuggestions);
@@ -228,14 +230,22 @@ export default function ReadScreen() {
     setReady(true);
   }, [db, sqlite]);
 
+  const skipFilterLoad = useRef(true);
   useEffect(() => {
+    if (skipFilterLoad.current) {
+      skipFilterLoad.current = false;
+      return;
+    }
     listRef.current?.scrollToOffset({ offset: 0, animated: false });
     void loadFeed();
   }, [filter, loadFeed]);
 
   useFocusEffect(
     useCallback(() => {
-      void loadFeed();
+      const handle = InteractionManager.runAfterInteractions(() => {
+        void loadFeed();
+      });
+      return () => handle.cancel();
     }, [loadFeed]),
   );
 
@@ -267,7 +277,7 @@ export default function ReadScreen() {
     await loadFeed();
   }
 
-  const labelFor = new Map(topics.map((t) => [t.id, t.label]));
+  const labelFor = useMemo(() => new Map(topics.map((t) => [t.id, t.label])), [topics]);
 
   async function uninterested(item: ArticleListItem) {
     setArticles((prev) => prev.filter((row) => row.id !== item.id));
@@ -310,6 +320,9 @@ export default function ReadScreen() {
         data={articles}
         extraData={filter}
         keyExtractor={(item) => item.id}
+        initialNumToRender={6}
+        maxToRenderPerBatch={6}
+        windowSize={7}
         contentContainerStyle={styles.list}
         ListEmptyComponent={
           filter === SAVED ? (

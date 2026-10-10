@@ -4,19 +4,18 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors, radius, space, type } from './theme';
 
+const THREAD_STRIPES = Array.from({ length: 28 }, (_, i) => (i % 2 === 0 ? '#111111' : '#FFFFFF'));
+
 /** Diagonal black-and-white border used only for Threads posts. */
-export function ThreadsFrame({ children }: { children: ReactNode }) {
+export function ThreadsFrame({ children, fill }: { children: ReactNode; fill?: boolean }) {
   return (
-    <View style={styles.threadsFrame}>
+    <View style={[styles.threadsFrame, fill && styles.threadsFill]}>
       <View pointerEvents="none" style={styles.threadsStripes}>
-        {Array.from({ length: 160 }, (_, i) => (
-          <View
-            key={i}
-            style={{ flex: 1, backgroundColor: i % 2 === 0 ? '#111111' : '#FFFFFF' }}
-          />
+        {THREAD_STRIPES.map((color, i) => (
+          <View key={i} style={[styles.threadStripe, { backgroundColor: color }]} />
         ))}
       </View>
-      <View style={styles.threadsInner}>{children}</View>
+      <View style={[styles.threadsInner, fill && styles.threadsFill]}>{children}</View>
     </View>
   );
 }
@@ -142,6 +141,7 @@ const styles = StyleSheet.create({
     padding: 8,
     marginBottom: space.sm,
   },
+  threadsFill: { flex: 1 },
   threadsStripes: {
     position: 'absolute',
     left: '-60%',
@@ -150,6 +150,7 @@ const styles = StyleSheet.create({
     height: '220%',
     transform: [{ rotate: '-45deg' }],
   },
+  threadStripe: { flex: 1 },
   threadsInner: {
     backgroundColor: colors.bg,
     borderRadius: radius.sm,

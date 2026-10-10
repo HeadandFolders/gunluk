@@ -1,8 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Linking from 'expo-linking';
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useDb } from '../../src/db/client';
 import {
@@ -18,8 +18,25 @@ import { isThreadsUrl } from '../../src/lib/threads';
 import { Button, Card, LevelBadge, SectionLabel, ThreadsFrame } from '../../src/ui/components';
 import { colors, radius, space, type } from '../../src/ui/theme';
 
+type Block =
+  | { kind: 'label'; key: string; text: string }
+  | {
+      kind: 'excerpt';
+      key: string;
+      text: string;
+      badge: string | null;
+      difficulty: string | null;
+      hard: string[];
+    };
+
+/** One card per excerpt. Three is the ceiling; a long piece stops sooner. */
+const MAX_CARDS = 3;
+const PREFERRED_CHARS = 800;
+
 export default function ArticleScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const params = useLocalSearchParams<{ id: string; title?: string }>();
+  const id = params.id;
+  const titleParam = Array.isArray(params.title) ? params.title[0] : params.title;
   const db = useDb();
   const [item, setItem] = useState<ArticleDetail | null>(null);
   const liking = useRef(false);
@@ -51,103 +68,141 @@ export default function ArticleScreen() {
     }
   }
 
-  if (!item) return <Stack.Screen options={{ title: '' }} />;
+  const saved = item?.readState === 'saved';
+  const read = item?.readState === 'read';
+  const blocks = useMemo(() => blocksFor(item), [item]);
 
-  const saved = item.readState === 'saved';
-  const read = item.readState === 'read';
-
-  const body = (
-    <>
+  const header = (
+    <View>
       <View style={styles.meta}>
         <Text style={type.label} numberOfLines={1}>
-          {[item.sourceTitle, item.publishedAt ? formatDateTr(item.publishedAt) : null]
+          {[item?.sourceTitle, item?.publishedAt ? formatDateTr(item.publishedAt) : null]
             .filter(Boolean)
             .join(' · ')}
         </Text>
-        <LevelBadge level={item.difficulty} />
+        {item ? <LevelBadge level={item.difficulty} /> : null}
       </View>
-      <Text style={[type.title, styles.title]}>{item.title}</Text>
-      {item.author ? <Text style={type.caption}>{item.author}</Text> : null}
+      <Text style={[type.title, styles.title]}>{item?.title || titleParam || ''}</Text>
+      {item?.author ? <Text style={type.caption}>{item.author}</Text> : null}
+    </View>
+  );
 
-      {item.excerpts.length ? (
-        <>
-          <SectionLabel>Okuma parçaları</SectionLabel>
-          {item.excerpts.map((e, i) => (
-            <Card key={e.id} style={styles.excerpt}>
-              <View style={styles.excerptHeader}>
-                <Text style={type.label}>
-                  {i + 1} / {item.excerpts.length}
-                </Text>
-                <LevelBadge level={e.difficulty} />
-              </View>
-              <GlossText text={e.text} textStyle={type.editor} />
-              {e.hard.length ? (
-                <View style={styles.words}>
-                  <Text style={[type.label, { width: '100%' }]}>Zor kelimeler</Text>
-                  {e.hard.map((w) => (
-                    <View key={w} style={styles.word}>
-                      <Text style={styles.wordLabel}>{w}</Text>
-                      {glossLabel(w) ? <Text style={styles.wordEn}>{glossLabel(w)}</Text> : null}
-                    </View>
-                  ))}
-                </View>
-              ) : null}
-            </Card>
-          ))}
-        </>
-      ) : null}
+  const footer = item ? (
+    <View style={styles.actions}>
+      <Button
+        label={read ? 'Okundu' : 'Okudum'}
+        icon={read ? 'checkmark-circle' : 'checkmark-circle-outline'}
+        onPress={() => changeState(read ? 'new' : 'read')}
+        variant={read ? 'secondary' : 'primary'}
+      />
+      <Button
+        label={item.liked ? 'Beğendim' : 'Beğen'}
+        icon={item.liked ? 'heart' : 'heart-outline'}
+        onPress={changeLike}
+        variant={item.liked ? 'primary' : 'secondary'}
+      />
+      <Button
+        label="Orijinalini aç"
+        icon="open-outline"
+        variant="secondary"
+        onPress={() => Linking.openURL(item.url)}
+      />
+    </View>
+  ) : null;
 
-      {(item.rawText?.trim() || item.summary?.trim()) ? (
-        <View style={styles.full}>
-          <GlossText text={item.rawText?.trim() || item.summary || ''} textStyle={type.body} />
-        </View>
-      ) : null}
-
-      <View style={styles.actions}>
-        <Button
-          label={read ? 'Okundu' : 'Okudum'}
-          icon={read ? 'checkmark-circle' : 'checkmark-circle-outline'}
-          onPress={() => changeState(read ? 'new' : 'read')}
-          variant={read ? 'secondary' : 'primary'}
-        />
-        <Button
-          label={item.liked ? 'Beğendim' : 'Beğen'}
-          icon={item.liked ? 'heart' : 'heart-outline'}
-          onPress={changeLike}
-          variant={item.liked ? 'primary' : 'secondary'}
-        />
-        <Button
-          label="Orijinalini aç"
-          icon="open-outline"
-          variant="secondary"
-          onPress={() => Linking.openURL(item.url)}
-        />
-      </View>
-    </>
+  const list = (
+    <FlatList
+      style={styles.list}
+      data={blocks}
+      keyExtractor={(block) => block.key}
+      initialNumToRender={2}
+      maxToRenderPerBatch={2}
+      windowSize={5}
+      contentContainerStyle={styles.content}
+      ListHeaderComponent={header}
+      ListFooterComponent={footer}
+      renderItem={({ item: block }) => <ArticleBlock block={block} />}
+    />
   );
 
   return (
-    <ScrollView contentContainerStyle={styles.content}>
+    <>
       <Stack.Screen
         options={{
           title: '',
-          headerRight: () => (
-            <Pressable onPress={() => changeState(saved ? 'new' : 'saved')} hitSlop={12}>
-              <Ionicons
-                name={saved ? 'bookmark' : 'bookmark-outline'}
-                size={22}
-                color={saved ? colors.accent : colors.text}
-              />
-            </Pressable>
-          ),
+          headerRight: () =>
+            item ? (
+              <Pressable onPress={() => changeState(saved ? 'new' : 'saved')} hitSlop={12}>
+                <Ionicons
+                  name={saved ? 'bookmark' : 'bookmark-outline'}
+                  size={22}
+                  color={saved ? colors.accent : colors.text}
+                />
+              </Pressable>
+            ) : null,
         }}
       />
-      {isThreadsUrl(item.url) ? <ThreadsFrame>{body}</ThreadsFrame> : body}
-    </ScrollView>
+      {item && isThreadsUrl(item.url) ? <ThreadsFrame fill>{list}</ThreadsFrame> : list}
+    </>
+  );
+}
+
+function blocksFor(item: ArticleDetail | null): Block[] {
+  if (!item) return [];
+  const available = item.excerpts
+    .map((excerpt) => ({ ...excerpt, text: excerpt.text.trim() }))
+    .filter((excerpt) => excerpt.text);
+  const excerpts: ArticleDetail['excerpts'] = [];
+  let used = 0;
+  for (const excerpt of available) {
+    if (excerpts.length >= MAX_CARDS) break;
+    if (excerpts.length > 0 && used >= PREFERRED_CHARS) break;
+    excerpts.push(excerpt);
+    used += excerpt.text.length;
+  }
+  if (!excerpts.length) return [];
+  const blocks: Block[] = [{ kind: 'label', key: 'excerpts', text: 'Okuma parçaları' }];
+  excerpts.forEach((excerpt, index) => {
+    blocks.push({
+      kind: 'excerpt',
+      key: excerpt.id,
+      text: excerpt.text,
+      badge: excerpts.length > 1 ? `${index + 1} / ${excerpts.length}` : null,
+      difficulty: excerpt.difficulty,
+      hard: excerpt.hard,
+    });
+  });
+  return blocks;
+}
+
+function ArticleBlock({ block }: { block: Block }) {
+  if (block.kind === 'label') return <SectionLabel>{block.text}</SectionLabel>;
+  return (
+    <Card style={styles.excerpt}>
+      {block.badge ? (
+        <View style={styles.excerptHeader}>
+          <Text style={type.label}>{block.badge}</Text>
+          <LevelBadge level={block.difficulty} />
+        </View>
+      ) : null}
+      <GlossText text={block.text} textStyle={type.editor} />
+      {block.hard.length ? (
+        <View style={styles.words}>
+          <Text style={[type.label, { width: '100%' }]}>Zor kelimeler</Text>
+          {block.hard.map((w) => (
+            <View key={w} style={styles.word}>
+              <Text style={styles.wordLabel}>{w}</Text>
+              {glossLabel(w) ? <Text style={styles.wordEn}>{glossLabel(w)}</Text> : null}
+            </View>
+          ))}
+        </View>
+      ) : null}
+    </Card>
   );
 }
 
 const styles = StyleSheet.create({
+  list: { flex: 1 },
   content: { padding: space.lg, paddingBottom: space.xxl * 2 },
   meta: {
     flexDirection: 'row',
@@ -180,13 +235,5 @@ const styles = StyleSheet.create({
   },
   wordLabel: { fontSize: 14, color: colors.text },
   wordEn: { fontSize: 12, color: colors.muted, marginTop: 2 },
-  toggle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.xs,
-    paddingVertical: space.md,
-  },
-  toggleLabel: { color: colors.accent, fontWeight: '600', fontSize: 15 },
-  full: { marginBottom: space.lg },
   actions: { gap: space.sm, marginTop: space.lg },
 });

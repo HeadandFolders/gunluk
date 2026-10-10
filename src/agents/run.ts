@@ -3,6 +3,7 @@ import { refillQuestions } from './questions';
 import { suggestSharedReads } from './share-reads';
 import { processPendingShares } from './shares';
 import { fillMissingTopics } from './topics';
+import { prepareReadingFeed } from './prepare-feed';
 import { drainVocabCorrections, prepareVocabLessons } from './vocab-lessons';
 import { isUnmetered } from './wifi';
 
@@ -22,6 +23,7 @@ export function runWifiTasks(db: Db): Promise<void> {
     await processPendingShares(db);
     await suggestSharedReads(db);
     await fillMissingTopics(db);
+    await prepareReadingFeed(db);
   })().finally(() => {
     pending = null;
   });

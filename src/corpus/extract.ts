@@ -29,13 +29,147 @@ const ENTITIES: Record<string, string> = {
   lsquo: '‘',
   ldquo: '“',
   rdquo: '”',
+  sbquo: '‚',
+  bdquo: '„',
+  bull: '•',
+  middot: '·',
+  deg: '°',
+  euro: '€',
+  pound: '£',
+  copy: '©',
+  reg: '®',
+  trade: '™',
+  laquo: '«',
+  raquo: '»',
+  iquest: '¿',
+  iexcl: '¡',
+  shy: '',
+  ccedil: 'ç',
+  Ccedil: 'Ç',
+  ouml: 'ö',
+  Ouml: 'Ö',
+  uuml: 'ü',
+  Uuml: 'Ü',
+  scedil: 'ş',
+  Scedil: 'Ş',
+  gbreve: 'ğ',
+  Gbreve: 'Ğ',
+  inodot: 'ı',
+  imath: 'ı',
+  Idot: 'İ',
+  auml: 'ä',
+  Auml: 'Ä',
+  euml: 'ë',
+  Euml: 'Ë',
+  iuml: 'ï',
+  Iuml: 'Ï',
+  yuml: 'ÿ',
+  ntilde: 'ñ',
+  Ntilde: 'Ñ',
+  aacute: 'á',
+  Aacute: 'Á',
+  eacute: 'é',
+  Eacute: 'É',
+  iacute: 'í',
+  Iacute: 'Í',
+  oacute: 'ó',
+  Oacute: 'Ó',
+  uacute: 'ú',
+  Uacute: 'Ú',
+  agrave: 'à',
+  Agrave: 'À',
+  egrave: 'è',
+  Egrave: 'È',
+  igrave: 'ì',
+  Igrave: 'Ì',
+  ograve: 'ò',
+  Ograve: 'Ò',
+  ugrave: 'ù',
+  Ugrave: 'Ù',
+  acirc: 'â',
+  Acirc: 'Â',
+  ecirc: 'ê',
+  Ecirc: 'Ê',
+  icirc: 'î',
+  Icirc: 'Î',
+  ocirc: 'ô',
+  Ocirc: 'Ô',
+  ucirc: 'û',
+  Ucirc: 'Û',
+  aring: 'å',
+  Aring: 'Å',
+  szlig: 'ß',
+  aelig: 'æ',
+  AElig: 'Æ',
+  oelig: 'œ',
+  OElig: 'Œ',
+  thorn: 'þ',
+  THORN: 'Þ',
+  eth: 'ð',
+  ETH: 'Ð',
+  plusmn: '±',
+  times: '×',
+  divide: '÷',
+  frac14: '¼',
+  frac12: '½',
+  frac34: '¾',
+  micro: 'µ',
+  para: '¶',
+  sect: '§',
+  ordm: 'º',
+  ordf: 'ª',
+  not: '¬',
+  macr: '¯',
+  acute: '´',
+  cedil: '¸',
+  uml: '¨',
+  cent: '¢',
+  yen: '¥',
+  brvbar: '¦',
+  curren: '¤',
+  sup1: '¹',
+  sup2: '²',
+  sup3: '³',
 };
 
-function decodeEntities(input: string): string {
-  return input
-    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
-    .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(parseInt(dec, 10)))
-    .replace(/&([a-z]+);/gi, (match, name) => ENTITIES[name.toLowerCase()] ?? match);
+function codePoint(code: number): string {
+  if (!Number.isFinite(code) || code <= 0 || code > 0x10ffff) return '';
+  if (code >= 0xd800 && code <= 0xdfff) return '';
+  return String.fromCodePoint(code);
+}
+
+/** HTML names and numeric characters. A second pass catches `&amp;uuml;`. */
+export function decodeEntities(input: string): string {
+  let text = input;
+  for (let pass = 0; pass < 2; pass++) {
+    const next = text
+      .replace(/&#x([0-9a-f]{1,6});/gi, (_, hex: string) => codePoint(parseInt(hex, 16)))
+      .replace(/&#(\d{1,7});/g, (_, dec: string) => codePoint(parseInt(dec, 10)))
+      .replace(/&([A-Za-z]{2,10});/g, (match, name: string) => ENTITIES[name] ?? ENTITIES[name.toLowerCase()] ?? match);
+    if (next === text) break;
+    text = next;
+  }
+  return text;
+}
+
+const BROKEN_MARK = /&(?:#\d{1,7}|#x[0-9a-f]{1,6}|[A-Za-z]{2,10});/i;
+
+/** True when stored article text still has replacement characters or HTML names. */
+export function hasBrokenText(value: string | null | undefined): boolean {
+  if (!value) return false;
+  return value.includes('\uFFFD') || BROKEN_MARK.test(value);
+}
+
+/** Higher means more replacement characters and undecoded HTML names. */
+export function brokenScore(value: string | null | undefined): number {
+  if (!value) return 0;
+  const marks = value.match(new RegExp(BROKEN_MARK.source, 'gi'))?.length ?? 0;
+  return (value.split('\uFFFD').length - 1) * 10 + marks;
+}
+
+/** Letters already saved with HTML names, without touching line breaks. */
+export function restorePlainText(value: string): string {
+  return hasBrokenText(value) ? decodeEntities(value) : value;
 }
 
 export function htmlToText(html: string): string {

@@ -25,6 +25,7 @@ import {
   MIN_EXCERPT_CHARS,
   toEntry,
 } from '../src/corpus/extract';
+import { decodeDocument } from '../src/lib/charset';
 import { SEED_BOOKS, SEED_SOURCES, TOPICS, type SeedSource, type TopicId } from './sources';
 
 const OUT = resolve(import.meta.dirname, '../assets/seed/corpus.json');
@@ -96,7 +97,7 @@ async function fetchFeed(
       headers: { Accept: 'application/rss+xml, application/xml, text/xml' },
     });
     if (!res.ok) return { items: [], error: `HTTP ${res.status}` };
-    const xml = await res.text();
+    const xml = decodeDocument(await res.arrayBuffer(), res.headers.get('content-type'));
     return { items: feedItems(parser.parse(xml)) };
   } catch (err) {
     return { items: [], error: err instanceof Error ? err.message : 'fetch failed' };

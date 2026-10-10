@@ -31,6 +31,12 @@ Notifications.setNotificationHandler({
 async function initDb(db: SQLiteDatabase) {
   await migrate(db);
   await seedCorpus(db);
+  try {
+    const { ensureReadingDict } = await import('../src/read/dict');
+    await ensureReadingDict();
+  } catch {
+    // The small built-in list still answers taps.
+  }
   // The catalog is extra. A failure here must not leave Okuma with no pack.
   try {
     await seedCatalog(db);

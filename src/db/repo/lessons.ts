@@ -215,7 +215,7 @@ export async function submitAnswer(db: Db, id: string, answer: string): Promise<
   return true;
 }
 
-/** Puts a failed correction back in the queue without asking the learner to retype. */
+/** Sends the saved sentence for correction again, without asking the learner to retype. */
 export async function requeueCorrection(db: Db, id: string): Promise<void> {
   await db
     .update(vocabLesson)
@@ -224,7 +224,12 @@ export async function requeueCorrection(db: Db, id: string): Promise<void> {
       retryCount: 0,
       lastAttemptAt: null,
     })
-    .where(and(eq(vocabLesson.id, id), eq(vocabLesson.correctionStatus, 'failed')));
+    .where(
+      and(
+        eq(vocabLesson.id, id),
+        inArray(vocabLesson.correctionStatus, ['pending', 'processing', 'failed']),
+      ),
+    );
 }
 
 /** Already known. This is not mastery; the word is simply not taught again. */

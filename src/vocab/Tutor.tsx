@@ -345,8 +345,11 @@ function CorrectionNote({
       <View style={styles.note}>
         <Ionicons name="time-outline" size={16} color={colors.muted} />
         <Text style={[type.caption, styles.noteText]}>
-          Cevabın duruyor. İnternet ya da model hazır olunca düzeltilecek. Tekrar göndermene gerek yok.
+          Cevabın duruyor. İnternet ya da model hazır olunca düzeltilecek.
         </Text>
+        <Pressable onPress={onRetry} disabled={busy} style={styles.textButton}>
+          <Text style={styles.textButtonLabel}>Tekrar gönder</Text>
+        </Pressable>
       </View>
     );
   }

@@ -1,4 +1,5 @@
 import { lowerTr } from '../lib/turkish';
+import { lookupReadingDict } from './dict';
 import { LEXICON } from './lexicon';
 
 const SUFFIXES = [
@@ -103,7 +104,7 @@ const SUFFIXES = [
 const VOWEL_RESTORE: Record<string, string> = { b: 'p', c: 'ç', d: 't', ğ: 'k', g: 'k' };
 
 function meaning(form: string): string | null {
-  return LEXICON.get(form) ?? null;
+  return lookupReadingDict(form) ?? LEXICON.get(form) ?? null;
 }
 
 function lookupStem(form: string): string | null {

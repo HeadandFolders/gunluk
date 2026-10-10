@@ -1,4 +1,5 @@
 import type { Db } from '../db/client';
+import { isOnline } from '../agents/wifi';
 import { recordAgentRun } from '../db/repo/agents';
 import { budgetOpen, centsForTokens } from '../db/repo/budget';
 import { getEntry } from '../db/repo/entries';
@@ -12,8 +13,10 @@ import { applyAll, correctLocally } from './local';
 import { locateItems, type LocatedItem, type RawItem } from './align';
 import { diffToItems, splitSentences } from './diff';
 import {
+  buildCorrectionMessages,
   buildDeepCorrectionMessages,
   buildRewriteMessages,
+  CORRECTION_JSON_SCHEMA,
   DEEP_CORRECTION_JSON_SCHEMA,
 } from './prompt';
 import { CATEGORY_INFO } from './taxonomy';
@@ -38,8 +41,8 @@ export interface DeepCorrectResult extends CorrectResult {
 }
 
 /**
- * Sends the entry to the GGUF loaded in the app and stores the corrections
- * it returns. There is no cloud call and no separate model server.
+ * Reviews a journal entry with the saved API model when the phone is online.
+ * Kumru rewrites it sentence by sentence only when the phone is offline.
  */
 export async function correctEntry(
   db: Db,
@@ -52,7 +55,36 @@ export async function correctEntry(
   const text = entry.bodyTr.trim();
   if (!text) throw new LlmError('Yazı boş.', 'config');
 
+  if (await isOnline()) {
+    const startedAt = Date.now();
+    const allowCloud = await budgetOpen(db);
+    const { value, route, model } = await withDeepProvider(
+      db,
+      (provider) =>
+        provider.complete({
+          messages: buildCorrectionMessages(text, { level: opts.level }),
+          jsonSchema: CORRECTION_JSON_SCHEMA,
+          maxTokens: 4096,
+          signal: opts.signal,
+        }),
+      { allowCloud },
+    );
+    if (route === 'cloud') {
+      await recordAgentRun(db, {
+        agent: 'deep',
+        startedAt,
+        status: 'ok',
+        tokensUsed: value.tokensUsed,
+        costCents: centsForTokens(value.tokensUsed),
+      });
+    }
+    return store(db, entryId, text, `journal-${route}`, model, value.text);
+  }
+
   const provider = await resolveProvider(db);
+  if (provider.requiresNetwork) {
+    throw new LlmError('Düzeltme için bağlantı ya da telefondaki model gerekir.', 'network');
+  }
   await ensureLocalModel();
 
   // Deterministic checks first: they cost nothing, cannot hallucinate, and

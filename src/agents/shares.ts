@@ -1,6 +1,8 @@
 import { desc, eq } from 'drizzle-orm';
 
+import { decodeEntities } from '../corpus/extract';
 import { raiseTopicWeight } from '../db/repo/articles';
+import { decodeDocument } from '../lib/charset';
 import type { Db } from '../db/client';
 import { addSuggestion } from '../db/repo/suggestions';
 import { newId } from '../lib/id';
@@ -195,7 +197,7 @@ export async function readSharedPage(url: string): Promise<{ title: string; text
       },
     });
     if (!res.ok) throw new Error(`Sayfa açılmadı (${res.status}).`);
-    const html = (await res.text()).slice(0, 200_000);
+    const html = decodeDocument(await res.arrayBuffer(), res.headers.get('content-type')).slice(0, 200_000);
     const og = /property=["']og:title["']\s+content=["']([^"']+)["']/i.exec(html)?.[1];
     const titleTag = /<title[^>]*>([^<]+)<\/title>/i.exec(html)?.[1];
     const title = decodeEntities(og || titleTag || '').trim();
@@ -213,12 +215,3 @@ export async function readSharedPage(url: string): Promise<{ title: string; text
   }
 }
 
-function decodeEntities(value: string): string {
-  return value
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>');
-}

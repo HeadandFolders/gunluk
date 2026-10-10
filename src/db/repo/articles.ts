@@ -1,7 +1,8 @@
-import { and, asc, desc, eq, notInArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, ne, notInArray, or, sql } from 'drizzle-orm';
 
+import { restorePlainText } from '../../corpus/extract';
 import { isThreadsUrl } from '../../lib/threads';
-import { foldTr, isPureEnglish } from '../../lib/turkish';
+import { foldTr } from '../../lib/turkish';
 import type { Db } from '../client';
 import { suggestionQueries } from './suggestions';
 import { article, excerpt, interest, source } from '../schema';
@@ -44,9 +45,13 @@ export async function listTopics(db: Db): Promise<Topic[]> {
 export async function listArticles(
   db: Db,
   filter: { topic?: string | null; saved?: boolean } = {},
-  limit = 800,
+  limit = 80,
 ): Promise<ArticleListItem[]> {
-  const conditions = [notInArray(article.readState, ['dismissed', 'uninterested'])];
+  const conditions = [
+    notInArray(article.readState, ['dismissed', 'uninterested']),
+    // Pure English is marked during the Wi-Fi feed pass. Null still shows until then.
+    or(isNull(article.lang), ne(article.lang, 'en')),
+  ];
   if (filter.topic) conditions.push(eq(article.topic, filter.topic));
   if (filter.saved) conditions.push(eq(article.readState, 'saved'));
 
@@ -63,34 +68,26 @@ export async function listArticles(
       // The publication's standfirst. Null when the piece opens with newsletter
       // boilerplate, in which case the feed shows the title alone.
       preview: article.summary,
-      sample: sql<string>`substr(${article.rawText}, 1, 1800)`,
     })
     .from(article)
     .leftJoin(source, eq(source.id, article.sourceId))
-    .leftJoin(interest, eq(interest.topicId, article.topic))
     .where(and(...conditions))
     // Unread first, then the live interest weight (swipes train this), then
-    // the original curator score, then newest.
+    // the original curator score, then newest. Weight is a subquery so two
+    // interest rows for one topic cannot duplicate the article.
     .orderBy(
       sql`${article.readState} = 'read'`,
-      desc(interest.weight),
+      sql`(SELECT MAX(weight) FROM interest WHERE topic_id = ${article.topic}) DESC`,
       desc(article.relevanceScore),
       desc(article.publishedAt),
     )
-    // Over-fetch so English pieces already in the database do not eat the page.
-    .limit(Math.min(limit * 4, 2500));
+    .limit(limit);
 
-  const kept = rows.filter((row) => {
-    if (isThreadsUrl(row.url)) return true;
-    const body = (row.sample ?? '').trim();
-    const lead = `${row.title}\n${row.preview ?? ''}`;
-    if (!isPureEnglish(body.length >= 80 ? body : lead)) return true;
-    // A Turkish title is enough. The piece is already on the phone.
-    return /[çğıöşüÇĞİÖŞÜıİ]/.test(lead);
-  });
-  // The pack is on the device. An empty Okuma is worse than showing a row
-  // the English check was unsure about.
-  const readable = (kept.length ? kept : rows).slice(0, limit).map(({ sample: _sample, ...row }) => row);
+  const readable = rows.map((row) => ({
+    ...row,
+    title: restorePlainText(row.title),
+    preview: row.preview ? restorePlainText(row.preview) : null,
+  }));
 
   const threads = readable.filter((row) => isThreadsUrl(row.url));
   const rest = readable.filter((row) => !isThreadsUrl(row.url));
@@ -129,11 +126,15 @@ export async function getArticle(db: Db, id: string) {
 
   return {
     ...row,
+    title: restorePlainText(row.title),
+    author: row.author ? restorePlainText(row.author) : null,
+    rawText: row.rawText ? restorePlainText(row.rawText) : null,
+    summary: row.summary ? restorePlainText(row.summary) : null,
     excerpts: excerpts.map<ExcerptView>((e) => ({
       id: e.id,
-      text: e.text,
+      text: restorePlainText(e.text),
       difficulty: e.difficulty,
-      hard: parseHard(e.glossJson),
+      hard: parseHard(e.glossJson).map(restorePlainText),
     })),
   };
 }

@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-
 import { useDb } from '../../src/db/client';
 import {
   DEFAULT_LLM_MODEL,
+  effectiveSetting,
   getDeepApiKey,
   getSetting,
   setDeepApiKey,
@@ -12,7 +13,8 @@ import {
   SETTING_KEYS,
 } from '../../src/db/repo/settings';
 import { lanReachable } from '../../src/llm/deep';
-import { CLOUD_PROVIDER_PRESETS, presetForBaseUrl } from '../../src/llm/providers';
+import { CLOUD_PROVIDER_PRESETS, createCloudProvider, presetForBaseUrl } from '../../src/llm/providers';
+import { LlmError } from '../../src/llm/types';
 import { ModelBanner, useModelStatus } from '../../src/llm/ModelBanner';
 import { Button, Card, SectionLabel } from '../../src/ui/components';
 import { colors, radius, space, type } from '../../src/ui/theme';
@@ -29,6 +31,8 @@ export default function LlmSettingsScreen() {
   const [lanModel, setLanModel] = useState('');
   const [lanState, setLanState] = useState<'unknown' | 'up' | 'down'>('unknown');
   const [saved, setSaved] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [keyStatus, setKeyStatus] = useState<{ ok: boolean; text: string } | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -55,8 +59,9 @@ export default function LlmSettingsScreen() {
   );
 
   async function save() {
-    if (key.trim()) {
-      await setDeepApiKey(key.trim());
+    const entered = key.trim();
+    if (entered) {
+      await setDeepApiKey(entered);
       setHasKey(true);
       setKey('');
     }
@@ -66,6 +71,35 @@ export default function LlmSettingsScreen() {
     await setSetting(db, SETTING_KEYS.deepLanModel, lanModel.trim());
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
+
+    const pingKey = entered || (await getDeepApiKey());
+    if (!pingKey) return;
+    setChecking(true);
+    setKeyStatus(null);
+    try {
+      const provider = createCloudProvider({
+        apiKey: pingKey,
+        model: effectiveSetting(SETTING_KEYS.deepModel, deepModel.trim() || null),
+        baseUrl: effectiveSetting(SETTING_KEYS.deepBaseUrl, baseUrl.trim() || null),
+      });
+      const response = await provider.complete({
+        messages: [{ role: 'user', content: 'hi' }],
+        maxTokens: 64,
+        temperature: 0,
+      });
+      setKeyStatus(
+        response.text.trim()
+          ? { ok: true, text: 'Anahtar çalışıyor' }
+          : { ok: false, text: 'Model boş yanıt döndürdü.' },
+      );
+    } catch (err) {
+      setKeyStatus({
+        ok: false,
+        text: err instanceof LlmError ? err.message : 'Anahtar doğrulanamadı.',
+      });
+    } finally {
+      setChecking(false);
+    }
   }
 
   async function testLan() {
@@ -123,6 +157,18 @@ export default function LlmSettingsScreen() {
           autoCorrect={false}
           secureTextEntry
         />
+        {checking ? (
+          <Text style={[type.caption, { marginTop: space.sm, color: colors.muted }]}>Kontrol ediliyor…</Text>
+        ) : keyStatus ? (
+          <Text
+            style={[
+              type.caption,
+              { marginTop: space.sm, color: keyStatus.ok ? colors.success : colors.danger },
+            ]}
+          >
+            {keyStatus.text}
+          </Text>
+        ) : null}
         {hasKey ? (
           <Pressable onPress={clearKey} hitSlop={8}>
             <Text style={[type.caption, { color: colors.danger, marginTop: space.sm }]}>
@@ -216,7 +262,13 @@ export default function LlmSettingsScreen() {
         ) : null}
       </Card>
 
-      <Button label={saved ? 'Kaydedildi' : 'Kaydet'} icon="save-outline" onPress={save} />
+      <Button
+        label={checking ? 'Kontrol ediliyor…' : saved ? 'Kaydedildi' : 'Kaydet'}
+        icon="save-outline"
+        onPress={() => {
+          if (!checking) void save();
+        }}
+      />
 
       <ModelBanner />
     </ScrollView>

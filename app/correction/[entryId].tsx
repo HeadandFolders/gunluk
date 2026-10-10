@@ -24,7 +24,6 @@ import { rememberCorrection } from '../../src/db/repo/vocab';
 import type { CorrectionItem } from '../../src/db/schema';
 import { resolveDeepRoute, type DeepRoute } from '../../src/llm/deep';
 import { ModelBanner, useModelStatus } from '../../src/llm/ModelBanner';
-import { getModelStatus } from '../../src/llm/runtime';
 import { LlmError } from '../../src/llm/types';
 import { Button, Card, EmptyState, SectionLabel } from '../../src/ui/components';
 import { colors, radius, space, type } from '../../src/ui/theme';
@@ -82,10 +81,6 @@ export default function CorrectionScreen() {
       setDropped(result.droppedCount);
       await load();
     } catch (e) {
-      if (getModelStatus().phase === 'error') {
-        setError(null);
-        return;
-      }
       setError(e instanceof LlmError ? e.message : 'Beklenmeyen bir hata oldu. Tekrar dene.');
     } finally {
       setBusy(false);
@@ -144,7 +139,7 @@ export default function CorrectionScreen() {
           <EmptyState
             icon="checkmark-circle-outline"
             title="Henüz düzeltme yok"
-            body="Düzelt’e basınca telefondaki model her cümleyi yeniden yazar. Model uygulama açılınca yüklenir ve bu ziyaret boyunca hazır kalır. Kelime seçimi için Derin kontrol’ü kullan."
+            body="Çevrimiçiyken Düzelt, Ayarlar’da kayıtlı API modelini kullanır. Telefon çevrimdışıyken aynı düğme Kumru’ya düşer."
           />
           <Button label="Düzelt" icon="sparkles-outline" onPress={run} />
           <DeepButton route={deepRoute} onPress={runDeep} />
@@ -158,10 +153,10 @@ export default function CorrectionScreen() {
             {deepBusy
               ? deepRoute === 'lan'
                 ? 'Bilgisayardaki büyük model inceliyor…'
-                : 'Gemini inceliyor…'
+                : 'API modeli inceliyor…'
               : model.phase === 'downloading' || model.phase === 'loading'
                 ? model.message
-                : 'Cümleler yeniden yazılıyor…'}
+                : 'Düzeltme yazılıyor…'}
           </Text>
         </View>
       ) : null}
@@ -245,7 +240,7 @@ function DeepButton({ route, onPress }: { route: DeepRoute; onPress: () => void 
   if (route === 'none') return null;
   return (
     <Button
-      label={route === 'cloud' ? 'Derin kontrol (Gemini)' : 'Derin kontrol (bilgisayar)'}
+      label={route === 'cloud' ? 'Derin kontrol' : 'Derin kontrol (bilgisayar)'}
       icon="telescope-outline"
       variant="secondary"
       onPress={onPress}

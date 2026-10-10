@@ -18,6 +18,7 @@ import {
   toEntry,
   type FeedEntry,
 } from '../src/corpus/extract';
+import { decodeDocument } from '../src/lib/charset';
 import { isPureEnglish } from '../src/lib/turkish';
 
 interface CatalogFeed {
@@ -124,7 +125,7 @@ async function fetchOne(feed: CatalogFeed): Promise<CatalogPost | { error: strin
       redirect: 'follow',
     });
     if (!res.ok) return { error: `HTTP ${res.status}` };
-    const xml = await res.text();
+    const xml = decodeDocument(await res.arrayBuffer(), res.headers.get('content-type'));
     const entry = pick(feedItems(parser.parse(xml)));
     if (!entry) return { error: 'no post' };
     return {

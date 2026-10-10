@@ -80,9 +80,9 @@ export function GlossText({ text, textStyle }: { text: string; textStyle?: objec
     }
     setPop({ mode: 'word', index: next });
     const key = glossKey(surface);
-    const local = key ? lookupGloss(surface) : null;
+    const local = key ? (lookupGloss(surface) ?? cachedGloss(surface)) : null;
     if (key && local) void saveGloss(db, key, local, surface);
-    if (!key || local || cachedGloss(surface) || glosses[key]) return;
+    if (!key || local || glosses[key]) return;
     setBusy(key);
     setProblem((cur) => (cur?.key === key ? null : cur));
     translateWord(db, surface).then(

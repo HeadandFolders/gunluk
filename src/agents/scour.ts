@@ -4,8 +4,10 @@ import { eq } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { recordAgentRun } from '../db/repo/agents';
 import { article, excerpt, source } from '../db/schema';
-import { feedItems, flatten, toEntry, type FeedEntry } from '../corpus/extract';
+import { brokenScore, feedItems, flatten, toEntry, type FeedEntry } from '../corpus/extract';
+import { decodeDocument } from '../lib/charset';
 import { newId } from '../lib/id';
+import { prepareReadingFeed } from './prepare-feed';
 import { SHARED_READS_SOURCE } from './share-reads';
 
 const AGENT = 'scour';
@@ -78,12 +80,19 @@ async function scourFeedsNow(db: Db, signal?: AbortSignal): Promise<ScourResult>
         failed++;
         continue;
       }
-      for (const entry of entries.slice(0, MAX_PER_SOURCE)) {
-        if (await insertEntry(db, row.id, entry)) added++;
+      let room = MAX_PER_SOURCE;
+      for (const entry of entries) {
+        const stored = await storeEntry(db, row.id, entry, room > 0);
+        if (stored === 'added') {
+          added++;
+          room--;
+        }
       }
     }
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
+
+  await prepareReadingFeed(db);
 
   await recordAgentRun(db, {
     agent: AGENT,
@@ -107,7 +116,7 @@ export async function probeFeed(url: string): Promise<{ title: string; items: nu
       headers: { Accept: 'application/rss+xml, application/xml, text/xml, */*' },
     });
     if (!res.ok) throw new Error(`Akış açılmadı (${res.status}).`);
-    const parsed = parser.parse(await res.text()) as Record<string, unknown> | null;
+    const parsed = parser.parse(await readBody(res)) as Record<string, unknown> | null;
     const channel = (parsed?.rss as { channel?: { title?: unknown } } | undefined)?.channel;
     const feed = parsed?.feed as { title?: unknown } | undefined;
     const title = flatten(channel?.title) || flatten(feed?.title);
@@ -146,7 +155,7 @@ async function fetchFeed(url: string, signal?: AbortSignal): Promise<FeedEntry[]
       headers: { Accept: 'application/rss+xml, application/xml, text/xml' },
     });
     if (!res.ok) throw new Error(`feed ${res.status}`);
-    const xml = await res.text();
+    const xml = await readBody(res);
     return feedItems(parser.parse(xml))
       .map(toEntry)
       .filter((entry): entry is FeedEntry => entry !== null);
@@ -156,14 +165,34 @@ async function fetchFeed(url: string, signal?: AbortSignal): Promise<FeedEntry[]
   }
 }
 
-/** True when the article was new. The URL index makes a repeat fetch a no-op. */
-async function insertEntry(db: Db, sourceId: string, entry: FeedEntry): Promise<boolean> {
+async function readBody(res: Response): Promise<string> {
+  return decodeDocument(await res.arrayBuffer(), res.headers.get('content-type'));
+}
+
+/**
+ * Inserts a new article, or rewrites one whose saved text is still garbled.
+ * A healthy existing row is left alone, so read state and likes survive.
+ * Returns whether this call used one of the source's new-article slots.
+ */
+async function storeEntry(
+  db: Db,
+  sourceId: string,
+  entry: FeedEntry,
+  allowInsert: boolean,
+): Promise<'added' | 'kept'> {
   const existing = await db
-    .select({ id: article.id })
+    .select({ id: article.id, title: article.title, rawText: article.rawText, summary: article.summary })
     .from(article)
     .where(eq(article.url, entry.url))
     .limit(1);
-  if (existing[0]) return false;
+  const prior = existing[0];
+  if (prior) {
+    const saved = brokenScore(prior.title) + brokenScore(prior.rawText) + brokenScore(prior.summary);
+    const fresh = brokenScore(entry.title) + brokenScore(entry.text) + brokenScore(entry.summary);
+    if (saved > 0 && fresh < saved) await replaceArticleText(db, prior.id, entry);
+    return 'kept';
+  }
+  if (!allowInsert) return 'kept';
 
   // Inherit the topic of any earlier article from the same source.
   const topicRow = await db
@@ -203,5 +232,31 @@ async function insertEntry(db: Db, sourceId: string, entry: FeedEntry): Promise<
     });
   }
 
-  return true;
+  return 'added';
+}
+
+async function replaceArticleText(db: Db, id: string, entry: FeedEntry): Promise<void> {
+  await db
+    .update(article)
+    .set({
+      title: entry.title,
+      author: entry.author,
+      publishedAt: entry.publishedAt,
+      rawText: entry.text,
+      summary: entry.summary,
+      difficulty: entry.difficulty,
+      fetchedAt: Date.now(),
+    })
+    .where(eq(article.id, id));
+  await db.delete(excerpt).where(eq(excerpt.articleId, id));
+  for (let i = 0; i < entry.excerpts.length; i++) {
+    const piece = entry.excerpts[i];
+    await db.insert(excerpt).values({
+      id: `${id}-${i}`,
+      articleId: id,
+      text: piece.text,
+      difficulty: piece.difficulty,
+      glossJson: JSON.stringify({ hard: piece.hard }),
+    });
+  }
 }
