@@ -177,26 +177,22 @@ export function VocabTutor() {
         />
       ) : lessons.length === 0 ? (
         <Card>
-          <Text style={type.body}>Bugünün kelimeleri henüz telefonda yok.</Text>
-          <Text style={[type.caption, styles.gap]}>
-            Wi-Fi’ye bağlanınca on ders hazırlanır. Hazır olanlar internet olmadan da açılır.
-          </Text>
+          <Text style={type.body}>Kelime listesi telefonda duruyor.</Text>
+          <Text style={[type.caption, styles.gap]}>Bir ders açılmazsa Ayarlar’dan yeni ders hazırla.</Text>
         </Card>
       ) : (
         <Card>
-          <Text style={type.body}>Bugünün kelimeleri bitti.</Text>
+          <Text style={type.body}>Listedeki kelimeleri bitirdin.</Text>
           <Text style={[type.caption, styles.gap]}>
-            {ahead > 0
-              ? 'Yarınki dersler de telefonda duruyor.'
-              : 'Yarınki on kelime, Wi-Fi varken hazırlanır.'}
+            Wi-Fi açıkken Ayarlar’dan yeni ders eklenebilir. Bitirdiklerin telefonda kalır.
           </Text>
         </Card>
       )}
 
       {shown ? (
         <Text style={[type.caption, styles.offline]}>
-          {ahead > 0
-            ? 'Ders telefonda. Yarınki kelimeler de hazır.'
+          {ahead > 1
+            ? `${ahead} kelime telefonda hazır. İnternet gerekmez.`
             : 'Ders telefonda. İnternet olmadan da yazabilirsin.'}
         </Text>
       ) : null}

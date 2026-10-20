@@ -16,7 +16,7 @@ export type CloudProviderPreset = {
 export const GEMINI_CHAT_URL = 'https://generativelanguage.googleapis.com/v1beta/openai';
 
 export const CLOUD_PROVIDER_PRESETS: CloudProviderPreset[] = [
-  { id: 'gemini', label: 'Google Gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta', model: 'gemini-3-flash-preview' },
+  { id: 'gemini', label: 'Google Gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta', model: 'gemini-3.8-flash' },
   { id: 'groq', label: 'Groq', baseUrl: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile' },
   { id: 'openrouter', label: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', model: 'nvidia/nemotron-3-ultra-550b-a55b:free' },
   { id: 'nvidia', label: 'NVIDIA NIM', baseUrl: 'https://integrate.api.nvidia.com/v1', model: 'z-ai/glm-5.3-flash' },
@@ -108,7 +108,7 @@ export function createCloudProvider(config: {
     apiKey: config.apiKey,
     label: config.model,
     forceTemperature: gemini ? 1 : undefined,
-    reasoningEffort: gemini ? 'minimal' : undefined,
+    reasoningEffort: gemini ? 'low' : undefined,
     headers:
       host === 'openrouter.ai'
         ? { 'HTTP-Referer': 'https://gunluk.app', 'X-Title': 'Bugun' }

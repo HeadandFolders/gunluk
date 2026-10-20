@@ -28,116 +28,157 @@ export interface HttpProviderConfig {
 export function createHttpProvider(config: HttpProviderConfig): LlmProvider {
   const base = config.baseUrl.replace(/\/+$/, '');
 
+  /**
+   * Gemini thinking models often stop after the private thought and leave
+   * `content` empty (HTTP 200, finish_reason stop). The JSON is sometimes in
+   * `reasoning_content` instead. When neither holds an answer, one retry
+   * without the schema usually produces the text.
+   */
+  async function request(req: LlmRequest, retried: boolean): Promise<LlmResponse> {
+    if (!base) throw new LlmError('Model adresi ayarlanmamış.', 'config');
+    if (!config.model) throw new LlmError('Model adı ayarlanmamış.', 'config');
+
+    const body: Record<string, unknown> = {
+      model: config.model,
+      messages: req.messages,
+      temperature: config.forceTemperature ?? req.temperature ?? 0.2,
+    };
+    if (req.maxTokens) body.max_tokens = req.maxTokens;
+    if (config.reasoningEffort) body.reasoning_effort = config.reasoningEffort;
+
+    // Local servers commonly reject the json_schema response_format, so we
+    // ask for it but never depend on it — parseJsonLoose covers the rest.
+    if (req.jsonSchema) {
+      body.response_format = {
+        type: 'json_schema',
+        json_schema: { name: req.jsonSchema.name, schema: req.jsonSchema.schema, strict: false },
+      };
+    }
+
+    let res: Response;
+    try {
+      res = await fetch(`${base}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : {}),
+          ...config.headers,
+        },
+        body: JSON.stringify(body),
+        signal: req.signal,
+      });
+    } catch (cause) {
+      const local = base.includes('127.0.0.1') || base.includes('localhost');
+      throw new LlmError(
+        local
+          ? 'Telefondaki model hazır değil. Uygulama açılınca yüklenir; biraz bekleyip tekrar dene.'
+          : `Modele ulaşılamadı (${base}). Ağ bağlantısını ve adresi kontrol et.`,
+        'network',
+      );
+    }
+
+    if (res.status === 401 || res.status === 403) {
+      throw new LlmError('API anahtarı reddedildi.', 'auth');
+    }
+
+    if (res.status === 429) {
+      throw new LlmError('Günlük ücretsiz hak doldu. Yarın tekrar dene.', 'auth');
+    }
+
+    if (!res.ok) {
+      const detail = await res.text().catch(() => '');
+
+      // Gemini answers a bad key with 400 INVALID_ARGUMENT rather than 401,
+      // so catch it here or the schema retry below burns a second request.
+      if (res.status === 400 && /api key/i.test(detail)) {
+        throw new LlmError('API anahtarı geçersiz. Ayarlar’dan yeniden gir.', 'auth');
+      }
+
+      // Many OpenAI-compatible hosts reject json_schema or reasoning_effort.
+      // One retry without those fields; a second 400 is a real error.
+      if (!retried && res.status === 400 && (req.jsonSchema || config.reasoningEffort)) {
+        return createHttpProvider({ ...config, reasoningEffort: undefined }).complete({
+          ...req,
+          jsonSchema: undefined,
+        });
+      }
+      throw new LlmError(`Model hatası (${res.status}): ${detail.slice(0, 200)}`, 'protocol');
+    }
+
+    const json = (await res.json()) as {
+      choices?: { message?: ChatMessage; finish_reason?: string }[];
+      usage?: { total_tokens?: number };
+    };
+
+    const choice = json.choices?.[0];
+    const text = answerText(choice?.message);
+    if (!text) {
+      const reason = choice?.finish_reason ?? '';
+      if (!retried && !isBlocked(reason)) {
+        return request({ ...req, jsonSchema: undefined }, true);
+      }
+      throw new LlmError(
+        reason === 'length'
+          ? 'Model yanıtı yarıda kesildi. Tekrar dene.'
+          : isBlocked(reason)
+            ? 'Model bu yazıyı yanıtlamadı.'
+            : 'Model boş yanıt döndürdü.',
+        'protocol',
+      );
+    }
+
+    return { text, tokensUsed: json.usage?.total_tokens ?? 0 };
+  }
+
   return {
     id: 'http',
     label: config.label ?? config.model,
     requiresNetwork: true,
 
     async complete(req: LlmRequest): Promise<LlmResponse> {
-      if (!base) throw new LlmError('Model adresi ayarlanmamış.', 'config');
-      if (!config.model) throw new LlmError('Model adı ayarlanmamış.', 'config');
-
-      const body: Record<string, unknown> = {
-        model: config.model,
-        messages: req.messages,
-        temperature: config.forceTemperature ?? req.temperature ?? 0.2,
-      };
-      if (req.maxTokens) body.max_tokens = req.maxTokens;
-      if (config.reasoningEffort) body.reasoning_effort = config.reasoningEffort;
-
-      // Local servers commonly reject the json_schema response_format, so we
-      // ask for it but never depend on it — parseJsonLoose covers the rest.
-      if (req.jsonSchema) {
-        body.response_format = {
-          type: 'json_schema',
-          json_schema: { name: req.jsonSchema.name, schema: req.jsonSchema.schema, strict: false },
-        };
-      }
-
-      let res: Response;
-      try {
-        res = await fetch(`${base}/chat/completions`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : {}),
-            ...config.headers,
-          },
-          body: JSON.stringify(body),
-          signal: req.signal,
-        });
-      } catch (cause) {
-        const local = base.includes('127.0.0.1') || base.includes('localhost');
-        throw new LlmError(
-          local
-            ? 'Telefondaki model hazır değil. Uygulama açılınca yüklenir; biraz bekleyip tekrar dene.'
-            : `Modele ulaşılamadı (${base}). Ağ bağlantısını ve adresi kontrol et.`,
-          'network',
-        );
-      }
-
-      if (res.status === 401 || res.status === 403) {
-        throw new LlmError('API anahtarı reddedildi.', 'auth');
-      }
-
-      if (res.status === 429) {
-        throw new LlmError('Günlük ücretsiz hak doldu. Yarın tekrar dene.', 'auth');
-      }
-
-      if (!res.ok) {
-        const detail = await res.text().catch(() => '');
-
-        // Gemini answers a bad key with 400 INVALID_ARGUMENT rather than 401,
-        // so catch it here or the schema retry below burns a second request.
-        if (res.status === 400 && /api key/i.test(detail)) {
-          throw new LlmError('API anahtarı geçersiz. Ayarlar’dan yeniden gir.', 'auth');
-        }
-
-        // Many OpenAI-compatible hosts reject json_schema or reasoning_effort.
-        // One retry without those fields; a second 400 is a real error.
-        if (res.status === 400 && (req.jsonSchema || config.reasoningEffort)) {
-          return createHttpProvider({ ...config, reasoningEffort: undefined }).complete({
-            ...req,
-            jsonSchema: undefined,
-          });
-        }
-        throw new LlmError(`Model hatası (${res.status}): ${detail.slice(0, 200)}`, 'protocol');
-      }
-
-      const json = (await res.json()) as {
-        choices?: {
-          message?: { content?: string | { type?: string; text?: string }[] };
-          finish_reason?: string;
-        }[];
-        usage?: { total_tokens?: number };
-      };
-
-      const choice = json.choices?.[0];
-      const text = messageText(choice?.message?.content);
-      if (!text) {
-        throw new LlmError(
-          choice?.finish_reason === 'length'
-            ? 'Model yanıtı yarıda kesildi. Tekrar dene.'
-            : 'Model boş yanıt döndürdü.',
-          'protocol',
-        );
-      }
-
-      return { text, tokensUsed: json.usage?.total_tokens ?? 0 };
+      return request(req, false);
     },
   };
 }
 
-function messageText(content: unknown): string {
+interface ChatMessage {
+  content?: unknown;
+  reasoning_content?: unknown;
+  reasoning?: unknown;
+}
+
+/** Visible answer, or a thought trace that actually contains the JSON. */
+function answerText(message: ChatMessage | undefined): string {
+  const spoken = readContent(message?.content).trim();
+  if (spoken) return spoken;
+  const thought = readContent(message?.reasoning_content ?? message?.reasoning).trim();
+  return /[\[{]/.test(thought) ? thought : '';
+}
+
+function readContent(content: unknown): string {
   if (typeof content === 'string') return content;
+  if (content && typeof content === 'object' && !Array.isArray(content)) {
+    const text = (content as { text?: unknown }).text;
+    return typeof text === 'string' ? text : '';
+  }
   if (!Array.isArray(content)) return '';
-  return content
-    .map((part) => {
-      if (!part || typeof part !== 'object') return '';
-      const text = (part as { text?: unknown }).text;
-      return typeof text === 'string' ? text : '';
-    })
-    .join('');
+
+  const parts = content.map((part) => {
+    if (!part || typeof part !== 'object') return { text: '', thought: false };
+    const row = part as { text?: unknown; thought?: unknown; type?: unknown };
+    const type = typeof row.type === 'string' ? row.type : '';
+    return {
+      text: typeof row.text === 'string' ? row.text : '',
+      thought: row.thought === true || type === 'reasoning' || type === 'thinking',
+    };
+  });
+  const spoken = parts.filter((part) => !part.thought).map((part) => part.text).join('');
+  if (spoken.trim()) return spoken;
+  return parts.map((part) => part.text).join('');
+}
+
+function isBlocked(reason: string): boolean {
+  return /content_filter|safety|recitation/i.test(reason);
 }
 
 /**

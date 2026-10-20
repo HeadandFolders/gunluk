@@ -1,13 +1,19 @@
 import { XMLParser } from 'fast-xml-parser';
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull, ne, notInArray, or } from 'drizzle-orm';
 
 import type { Db } from '../db/client';
-import { recordAgentRun } from '../db/repo/agents';
+import { latestAgentRun, recordAgentRun } from '../db/repo/agents';
+import { getSetting, setSetting } from '../db/repo/settings';
 import { article, excerpt, source } from '../db/schema';
 import { brokenScore, feedItems, flatten, toEntry, type FeedEntry } from '../corpus/extract';
 import { decodeDocument } from '../lib/charset';
 import { newId } from '../lib/id';
+import { isoDate } from '../lib/turkish';
+import { BOOK_FEEDS } from './book-sources';
+import { discoverFeeds } from './discover';
+import { isUnmetered } from './wifi';
 import { prepareReadingFeed } from './prepare-feed';
+import { pretranslatePending } from '../translate/pretranslate';
 import { SHARED_READS_SOURCE } from './share-reads';
 
 const AGENT = 'scour';
@@ -57,6 +63,20 @@ let inflight: Promise<ScourResult> | null = null;
 
 async function scourFeedsNow(db: Db, signal?: AbortSignal): Promise<ScourResult> {
   const startedAt = Date.now();
+  try {
+    await ensureBookPosts(db);
+  } catch {
+    // Book posts record their own failure. They must not cancel the shelf fetch.
+  }
+  const topicBySource = new Map<string, string>();
+  try {
+    const found = await discoverFeeds(db);
+    for (const item of found.sources) {
+      if (item.topicId) topicBySource.set(item.id, item.topicId);
+    }
+  } catch {
+    // discoverFeeds already recorded why. Saved feeds still update.
+  }
   const sources = (await db.select().from(source).where(eq(source.active, true))).filter(
     (row) => !isSocialSource(row.id),
   );
@@ -82,7 +102,8 @@ async function scourFeedsNow(db: Db, signal?: AbortSignal): Promise<ScourResult>
       }
       let room = MAX_PER_SOURCE;
       for (const entry of entries) {
-        const stored = await storeEntry(db, row.id, entry, room > 0);
+        const topic = topicBySource.get(row.id);
+        const stored = await storeEntry(db, row.id, entry, room > 0, topic ? { topic } : undefined);
         if (stored === 'added') {
           added++;
           room--;
@@ -92,7 +113,16 @@ async function scourFeedsNow(db: Db, signal?: AbortSignal): Promise<ScourResult>
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
 
-  await prepareReadingFeed(db);
+  try {
+    await prepareReadingFeed(db);
+  } catch {
+    // Language classification can wait for the next Wi-Fi pass.
+  }
+  try {
+    await pretranslatePending(db);
+  } catch {
+    // An unfinished paragraph stays uncached and is sent on the next Wi-Fi pass.
+  }
 
   await recordAgentRun(db, {
     agent: AGENT,
@@ -137,10 +167,16 @@ function hostOf(url: string): string {
 }
 
 export async function lastScourAt(db: Db): Promise<number | null> {
-  const { latestAgentRun } = await import('../db/repo/agents');
   const run = await latestAgentRun(db, AGENT);
   if (!run) return null;
   return run.endedAt ?? run.startedAt;
+}
+
+/** A successful fetch has finished at or after `since`. A failed pass stays owed. */
+export async function scourDoneSince(db: Db, since: number): Promise<boolean> {
+  const run = await latestAgentRun(db, AGENT);
+  if (!run || run.status !== 'ok') return false;
+  return (run.endedAt ?? run.startedAt) >= since;
 }
 
 async function fetchFeed(url: string, signal?: AbortSignal): Promise<FeedEntry[]> {
@@ -165,6 +201,11 @@ async function fetchFeed(url: string, signal?: AbortSignal): Promise<FeedEntry[]
   }
 }
 
+/** Turkish posts from a feed. Empty when every item was too short or English. */
+export function loadFeedEntries(url: string, signal?: AbortSignal): Promise<FeedEntry[]> {
+  return fetchFeed(url, signal);
+}
+
 async function readBody(res: Response): Promise<string> {
   return decodeDocument(await res.arrayBuffer(), res.headers.get('content-type'));
 }
@@ -179,6 +220,7 @@ async function storeEntry(
   sourceId: string,
   entry: FeedEntry,
   allowInsert: boolean,
+  opts?: { lead?: boolean; topic?: string },
 ): Promise<'added' | 'kept'> {
   const existing = await db
     .select({ id: article.id, title: article.title, rawText: article.rawText, summary: article.summary })
@@ -200,26 +242,32 @@ async function storeEntry(
     .from(article)
     .where(eq(article.sourceId, sourceId))
     .limit(1);
-  const topic = topicRow[0]?.topic ?? null;
+  const topic = opts?.topic ?? topicRow[0]?.topic ?? null;
 
   const id = newId();
-  await db.insert(article).values({
-    id,
-    sourceId,
-    url: entry.url,
-    title: entry.title,
-    author: entry.author,
-    publishedAt: entry.publishedAt,
-    fetchedAt: Date.now(),
-    rawText: entry.text,
-    summary: entry.summary,
-    lang: 'tr',
-    // Fresh pieces start level with the seeded ones; the topic weight and the
-    // publish date decide where they land in the feed.
-    relevanceScore: 0.75,
-    topic,
-    difficulty: entry.difficulty,
-  });
+  try {
+    await db.insert(article).values({
+      id,
+      sourceId,
+      url: entry.url,
+      title: entry.title,
+      author: entry.author,
+      publishedAt: entry.publishedAt,
+      fetchedAt: Date.now(),
+      rawText: entry.text,
+      summary: entry.summary,
+      lang: 'tr',
+      // Fresh pieces start level with the seeded ones; the topic weight and the
+      // publish date decide where they land in the feed.
+      relevanceScore: 0.75,
+      topic,
+      difficulty: entry.difficulty,
+      lead: opts?.lead ?? false,
+    });
+  } catch (err) {
+    if (!isUniqueConstraint(err)) throw err;
+    return 'kept';
+  }
 
   for (let i = 0; i < entry.excerpts.length; i++) {
     const e = entry.excerpts[i];
@@ -233,6 +281,11 @@ async function storeEntry(
   }
 
   return 'added';
+}
+
+function isUniqueConstraint(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err);
+  return message.includes('UNIQUE');
 }
 
 async function replaceArticleText(db: Db, id: string, entry: FeedEntry): Promise<void> {
@@ -259,4 +312,178 @@ async function replaceArticleText(db: Db, id: string, entry: FeedEntry): Promise
       glossJson: JSON.stringify({ hard: piece.hard }),
     });
   }
+}
+
+const BOOK_AGENT = 'book-posts';
+const BOOK_DAY_KEY = 'book_posts_day';
+const BOOK_EACH = 5;
+
+export interface BookPostResult {
+  added: number;
+  error: string | null;
+}
+
+let leading: Promise<BookPostResult> | null = null;
+
+/**
+ * Keeps the book newsletters stocked.
+ * A previous launch used to set `lead_feeds_v1` and then clear the pin, so the
+ * posts fell out of the ranked window and never loaded again. Success is now
+ * "enough posts are stored", and a failed fetch is recorded instead of skipped.
+ */
+export function ensureBookPosts(db: Db): Promise<BookPostResult> {
+  if (leading) return leading;
+  leading = ensureBookPostsNow(db).finally(() => {
+    leading = null;
+  });
+  return leading;
+}
+
+export async function latestBookPostError(db: Db): Promise<string | null> {
+  const run = await latestAgentRun(db, BOOK_AGENT);
+  if (!run || run.status !== 'error') return null;
+  return run.errorText;
+}
+
+async function ensureBookPostsNow(db: Db): Promise<BookPostResult> {
+  const startedAt = Date.now();
+  const today = isoDate();
+  const active: (typeof BOOK_FEEDS)[number][] = [];
+  for (const feed of BOOK_FEEDS) {
+    const existing = await db
+      .select({ id: source.id, active: source.active })
+      .from(source)
+      .where(eq(source.id, feed.id))
+      .limit(1);
+    if (existing[0] && !existing[0].active) continue;
+    if (!existing[0]) {
+      await db.insert(source).values({
+        id: feed.id,
+        title: feed.title,
+        feedUrl: feed.feedUrl,
+        siteUrl: feed.siteUrl,
+        addedBy: 'agent',
+        active: true,
+      });
+    }
+    active.push(feed);
+  }
+
+  const short: (typeof BOOK_FEEDS)[number][] = [];
+  for (const feed of active) {
+    if ((await visibleBookCount(db, feed.id)) < BOOK_EACH) short.push(feed);
+  }
+  const freshToday = (await getSetting(db, BOOK_DAY_KEY)) === today;
+  if (!short.length && freshToday) return { added: 0, error: null };
+  if (!(await isUnmetered())) {
+    if (!short.length) return { added: 0, error: null };
+    const error = 'Kitap yazıları alınamadı: Wi-Fi yok.';
+    await recordAgentRun(db, {
+      agent: BOOK_AGENT,
+      startedAt,
+      status: 'error',
+      itemsIn: short.length,
+      itemsOut: 0,
+      errorText: error,
+    });
+    return { added: 0, error };
+  }
+
+  const targets = freshToday ? short : active;
+  const problems: string[] = [];
+  let added = 0;
+  for (const feed of targets) {
+    let entries: FeedEntry[];
+    try {
+      entries = await fetchFeed(feed.feedUrl);
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : 'akış açılmadı';
+      problems.push(`${feed.title} alınamadı (${detail}).`);
+      continue;
+    }
+    if (!entries.length) {
+      problems.push(`${feed.title}: akışta okunacak yazı çıkmadı.`);
+      continue;
+    }
+    let room = BOOK_EACH;
+    for (const entry of entries) {
+      if (room <= 0) break;
+      const stored = await storeEntry(db, feed.id, entry, true, { topic: 'literature' });
+      if (stored === 'added') {
+        added += 1;
+        room -= 1;
+      }
+    }
+  }
+
+  const stillShort: string[] = [];
+  for (const feed of active) {
+    const visible = await visibleBookCount(db, feed.id);
+    if (visible >= BOOK_EACH) continue;
+    const fetched = targets.find((item) => item.id === feed.id);
+    if (!fetched) {
+      stillShort.push(feed.title);
+      continue;
+    }
+    // A short feed is fine once every post it offered is stored.
+    if (visible > 0 && !problems.some((line) => line.startsWith(feed.title))) continue;
+    stillShort.push(feed.title);
+  }
+
+  if (!stillShort.length && !problems.length) await setSetting(db, BOOK_DAY_KEY, today);
+  const error = stillShort.length
+    ? problems.join(' ') || `${stillShort.join(', ')} için yeterli yazı yok.`
+    : problems.join(' ') || null;
+  await recordAgentRun(db, {
+    agent: BOOK_AGENT,
+    startedAt,
+    status: error ? 'error' : 'ok',
+    itemsIn: targets.length,
+    itemsOut: added,
+    errorText: error,
+  });
+  return { added, error };
+}
+
+async function visibleBookCount(db: Db, sourceId: string): Promise<number> {
+  const rows = await db
+    .select({ id: article.id })
+    .from(article)
+    .where(
+      and(
+        eq(article.sourceId, sourceId),
+        notInArray(article.readState, ['dismissed', 'uninterested']),
+        or(isNull(article.lang), ne(article.lang, 'en')),
+      ),
+    );
+  return rows.length;
+}
+
+/** Fetches publications just added by discovery, so they reach Okuma the same day. */
+export async function fetchSourceFeeds(
+  db: Db,
+  sources: { id: string; topicId: string | null }[],
+): Promise<number> {
+  let added = 0;
+  for (const item of sources) {
+    const rows = await db.select().from(source).where(eq(source.id, item.id)).limit(1);
+    const row = rows[0];
+    if (!row?.active) continue;
+    let entries: FeedEntry[];
+    try {
+      entries = await fetchFeed(row.feedUrl);
+    } catch {
+      continue;
+    }
+    let room = MAX_PER_SOURCE;
+    for (const entry of entries) {
+      if (room <= 0) break;
+      const stored = await storeEntry(db, row.id, entry, true, item.topicId ? { topic: item.topicId } : undefined);
+      if (stored === 'added') {
+        added += 1;
+        room -= 1;
+      }
+    }
+  }
+  return added;
 }

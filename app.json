@@ -5,7 +5,7 @@
     "scheme": "gunluk",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/galata_tower_cat_logo.png",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true
@@ -26,10 +26,8 @@
         }
       ],
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
+        "backgroundColor": "#F6E6D4",
+        "foregroundImage": "./assets/galata_tower_cat_logo.png"
       },
       "predictiveBackGestureEnabled": false
     },

@@ -1,9 +1,9 @@
 import { Stack, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { DeviceEventEmitter } from 'react-native';
 
-import { ARTICLES_CHANGED } from '../../src/agents/ScourListener';
+import { ARTICLES_CHANGED, startUserScour } from '../../src/agents/user-scour';
 import {
   applySchedule,
   cancelSchedule,
@@ -11,7 +11,7 @@ import {
   onWifi,
   type ScourSchedule,
 } from '../../src/agents/schedule';
-import { lastScourAt, scourFeeds } from '../../src/agents/scour';
+import { lastScourAt } from '../../src/agents/scour';
 import { useDb } from '../../src/db/client';
 import {
   getScourSchedule,
@@ -30,7 +30,6 @@ export default function ScourSettingsScreen() {
   const [enabled, setEnabled] = useState(true);
   const [schedule, setSchedule] = useState<ScourSchedule>(DEFAULT_SCHEDULE);
   const [last, setLast] = useState<number | null>(null);
-  const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [denied, setDenied] = useState(false);
 
@@ -53,6 +52,13 @@ export default function ScourSettingsScreen() {
       };
     }, [db]),
   );
+
+  useEffect(() => {
+    const sub = DeviceEventEmitter.addListener(ARTICLES_CHANGED, () => {
+      void lastScourAt(db).then(setLast);
+    });
+    return () => sub.remove();
+  }, [db]);
 
   async function toggle(next: boolean) {
     setEnabled(next);
@@ -79,28 +85,13 @@ export default function ScourSettingsScreen() {
   }
 
   async function runNow() {
-    setBusy(true);
     setMessage(null);
-    try {
-      if (!(await onWifi())) {
-        setMessage('Wi-Fi yok. Mobil veriyle yazı indirilmez.');
-        return;
-      }
-      const result = await scourFeeds(db);
-      DeviceEventEmitter.emit(ARTICLES_CHANGED);
-      setLast(await lastScourAt(db));
-      setMessage(
-        result.added > 0
-          ? `${result.added} yeni yazı eklendi.`
-          : result.failed === result.sources
-            ? 'Kaynaklara ulaşılamadı.'
-            : 'Yeni yazı yok.',
-      );
-    } catch {
-      setMessage('Arama tamamlanamadı.');
-    } finally {
-      setBusy(false);
+    if (!(await onWifi())) {
+      setMessage('Wi-Fi yok. Mobil veriyle yazı indirilmez.');
+      return;
     }
+    startUserScour(db);
+    setMessage('Wi-Fi’de arka planda aranıyor.');
   }
 
   return (
@@ -141,9 +132,9 @@ export default function ScourSettingsScreen() {
           ))}
         </View>
         <Text style={[type.caption, { marginTop: space.md }]}>
-          O saatte Wi-Fi’daysan yazılar sessizce alınır. Değilsen, gün içinde
-          Wi-Fi’ya bağlandığında “şimdi arayayım mı?” diye bildirim gelir.
-          Android uyku saatini birkaç dakika kaydırabilir.
+          O saatte Wi-Fi’daysan yazılar sessizce alınır. O saatte değilsen, gün
+          içinde Wi-Fi’ya bağlandığında arama arkada sürer. Android uyku saatini
+          birkaç dakika kaydırabilir.
         </Text>
       </Card>
 
@@ -154,12 +145,6 @@ export default function ScourSettingsScreen() {
         </Text>
         {message ? (
           <Text style={[type.caption, { marginTop: space.sm }]}>{message}</Text>
-        ) : null}
-        {busy ? (
-          <View style={styles.busy}>
-            <ActivityIndicator color={colors.accent} />
-            <Text style={type.caption}>Kaynaklar taranıyor…</Text>
-          </View>
         ) : null}
       </Card>
 
@@ -181,5 +166,4 @@ const styles = StyleSheet.create({
   },
   hourOn: { backgroundColor: colors.accentSoft, borderColor: colors.accent },
   hourOnLabel: { color: colors.accent, fontWeight: '600' },
-  busy: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.md },
 });

@@ -27,7 +27,8 @@ export function startUserScour(db: Db): void {
       DeviceEventEmitter.emit(ARTICLES_CHANGED);
       await announceFeedReady(result.added);
     } catch {
-      await announceFeedReady(null);
+      // A thrown pass does not mean the search is over. The Wi-Fi background
+      // task runs it again while today's fetch is still owed.
     } finally {
       await stopScourKeepAlive();
     }

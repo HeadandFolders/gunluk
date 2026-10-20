@@ -2,16 +2,16 @@ import * as BackgroundTask from 'expo-background-task';
 import * as TaskManager from 'expo-task-manager';
 
 import { openDbOutsideReact } from '../db/client';
-import { getScourSchedule, isScourEnabled, markScourAsked } from '../db/repo/scour';
-import { announceNewArticles, askToScour, onWifi, SCOUR_TASK } from './schedule';
-import { lastScourAt, scourFeeds } from './scour';
+import { getScourSchedule, isScourEnabled } from '../db/repo/scour';
+import { announceNewArticles, onWifi, SCOUR_TASK } from './schedule';
+import { scourDoneSince, scourFeeds } from './scour';
 
 /**
  * The background half of the daily fetch. Defined at module scope because the
  * system starts the app headless to run it, with no React tree.
  *
  * It does as little as possible: check whether today's fetch is still owed,
- * confirm Wi-Fi, then either fetch or ask. Everything else waits for the user.
+ * confirm Wi-Fi, then fetch. Mobile data returns without downloading.
  */
 TaskManager.defineTask(SCOUR_TASK, async () => {
   try {
@@ -23,16 +23,10 @@ TaskManager.defineTask(SCOUR_TASK, async () => {
     // The system only runs us when a network is up, but it may be mobile data.
     if (!(await onWifi())) return BackgroundTask.BackgroundTaskResult.Success;
 
-    // Near the chosen hour: fetch. Later in the day means the morning was
-    // missed, so ask — the user said they want to grant that, not wake up to
-    // a surprise download.
-    if (await nearScheduledWindow(db)) {
-      const result = await scourFeeds(db);
-      if (result.added > 0) await announceNewArticles(result.added);
-    } else {
-      await askToScour();
-      await markScourAsked(db);
-    }
+    // On Wi-Fi the fetch itself runs. Asking first was leaving the search
+    // unfinished: the tap started it, then the process died and reported failure.
+    const result = await scourFeeds(db);
+    if (result.added > 0) await announceNewArticles(result.added);
 
     return BackgroundTask.BackgroundTaskResult.Success;
   } catch {
@@ -42,20 +36,11 @@ TaskManager.defineTask(SCOUR_TASK, async () => {
 
 type Db = Awaited<ReturnType<typeof openDbOutsideReact>>;
 
-/** Owed if the chosen time has passed today and no fetch has happened since. */
+/** Owed once today's hour has passed and no successful fetch has finished since. */
 async function dueToday(db: Db): Promise<boolean> {
   const windowStart = await windowStartToday(db);
   if (Date.now() < windowStart) return false;
-
-  const last = await lastScourAt(db);
-  return last === null || last < windowStart;
-}
-
-/** Roughly the hour the user picked. Outside this, we ask instead of fetching. */
-async function nearScheduledWindow(db: Db): Promise<boolean> {
-  const windowStart = await windowStartToday(db);
-  const minutesPast = (Date.now() - windowStart) / 60_000;
-  return minutesPast >= 0 && minutesPast <= 90;
+  return !(await scourDoneSince(db, windowStart));
 }
 
 async function windowStartToday(db: Db): Promise<number> {

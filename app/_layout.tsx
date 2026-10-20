@@ -122,6 +122,7 @@ export default function RootLayout() {
               <Stack.Screen name="settings/scour" options={{ title: 'Yeni yazılar' }} />
               <Stack.Screen name="settings/interests" options={{ title: 'İlgi alanları' }} />
               <Stack.Screen name="settings/questions" options={{ title: 'Soru listesi' }} />
+              <Stack.Screen name="settings/lessons" options={{ title: 'Kelime dersleri' }} />
               <Stack.Screen name="settings/shares" options={{ title: 'Paylaşılan bağlantılar' }} />
               <Stack.Screen name="settings/sources" options={{ title: 'Kaynaklar' }} />
               <Stack.Screen name="settings/budget" options={{ title: 'Harcama' }} />

@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, notInArray, or } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, notInArray, or } from 'drizzle-orm';
 
 import { newId } from '../../lib/id';
 import { lowerTr } from '../../lib/turkish';
@@ -40,6 +40,8 @@ export type LessonDraft = {
 
 const DAILY_CAP = 10;
 const MAX_RETRIES = 6;
+/** Lessons waiting to be practiced. The tutor must be able to open offline. */
+export const LESSON_STOCK = 20;
 
 export function lessonLemma(word: string): string {
   return lowerTr(word.trim().replace(/\s+/g, ' '));
@@ -96,6 +98,45 @@ export async function countByDate(db: Db, batchDate: string): Promise<number> {
   return rows.length;
 }
 
+const OPEN_STATUS = ['new', 'in_progress'] as const;
+
+export async function countOpenLessons(db: Db): Promise<number> {
+  const rows = await db
+    .select({ id: vocabLesson.id })
+    .from(vocabLesson)
+    .where(inArray(vocabLesson.status, [...OPEN_STATUS]));
+  return rows.length;
+}
+
+/** Lessons the learner has not finished, oldest first, from any day. */
+export async function listOpenLessons(db: Db): Promise<VocabLesson[]> {
+  const rows = await db
+    .select()
+    .from(vocabLesson)
+    .where(inArray(vocabLesson.status, [...OPEN_STATUS]))
+    .orderBy(asc(vocabLesson.createdAt), asc(vocabLesson.position));
+  return rows.map(withCorrection);
+}
+
+export async function listReviewedLessons(db: Db, limit = 12): Promise<VocabLesson[]> {
+  const rows = await db
+    .select()
+    .from(vocabLesson)
+    .where(inArray(vocabLesson.status, ['answered', 'mastered']))
+    .orderBy(desc(vocabLesson.lastReviewedAt))
+    .limit(limit);
+  return rows.map(withCorrection);
+}
+
+/** Every stored lesson, waiting ones first. */
+export async function listLessons(db: Db): Promise<VocabLesson[]> {
+  const rows = await db.select().from(vocabLesson).orderBy(asc(vocabLesson.createdAt));
+  const open = new Set<string>(OPEN_STATUS);
+  return rows
+    .map(withCorrection)
+    .sort((a, b) => Number(open.has(b.status)) - Number(open.has(a.status)) || a.createdAt - b.createdAt);
+}
+
 /** Lemmas already taught, plus words the learner has marked as known in review. */
 export async function lemmasToAvoid(db: Db): Promise<Set<string>> {
   const [taught, known] = await Promise.all([
@@ -112,19 +153,29 @@ export async function lemmasToAvoid(db: Db): Promise<Set<string>> {
 }
 
 /**
- * Fills a day up to 10 lessons. Words already stored, skipped, or mastered
- * are not inserted again.
+ * Stores lessons that are not already on the phone.
+ * With `stock`, filling stops once that many lessons are still waiting.
+ * Otherwise a single day stops at the daily cap.
  */
-export async function insertLessons(db: Db, batchDate: string, drafts: LessonDraft[]): Promise<number> {
+export async function insertLessons(
+  db: Db,
+  batchDate: string,
+  drafts: LessonDraft[],
+  opts?: { stock?: number },
+): Promise<number> {
   const avoid = await lemmasToAvoid(db);
   let saved = 0;
 
   for (const draft of drafts) {
-    const existing = await countByDate(db, batchDate);
-    if (existing >= DAILY_CAP) break;
+    if (opts?.stock != null) {
+      if ((await countOpenLessons(db)) >= opts.stock) break;
+    } else if ((await countByDate(db, batchDate)) >= DAILY_CAP) {
+      break;
+    }
     const word = draft.word.trim().replace(/\s+/g, ' ');
     const lemma = lessonLemma(word);
     if (!word || !lemma || avoid.has(lemma)) continue;
+    const position = await countByDate(db, batchDate);
 
     try {
       await db.insert(vocabLesson).values({
@@ -142,7 +193,7 @@ export async function insertLessons(db: Db, batchDate: string, drafts: LessonDra
         correctionGuidance: draft.correctionGuidance?.trim() || null,
         createdAt: Date.now(),
         batchDate,
-        position: existing,
+        position,
         status: 'new',
         correctionStatus: 'not_submitted',
         retryCount: 0,

@@ -7,6 +7,12 @@ import { correction, correctionItem, type CorrectionItem } from '../schema';
 
 export type Correction = typeof correction.$inferSelect;
 
+/** Entries that already have a review, so the journal can open that page. */
+export async function listCorrectedEntryIds(db: Db): Promise<Set<string>> {
+  const rows = await db.select({ entryId: correction.entryId }).from(correction);
+  return new Set(rows.map((row) => row.entryId));
+}
+
 export async function getLatestCorrection(
   db: Db,
   entryId: string,

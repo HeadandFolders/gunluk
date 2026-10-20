@@ -1,9 +1,11 @@
 import { Stack, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { useCallback, useRef, useState } from 'react';
+import { DeviceEventEmitter, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { discoverFeeds } from '../../src/agents/discover';
-import { probeFeed } from '../../src/agents/scour';
+import { onWifi } from '../../src/agents/schedule';
+import { fetchSourceFeeds, probeFeed } from '../../src/agents/scour';
+import { ARTICLES_CHANGED } from '../../src/agents/user-scour';
 import { useDb } from '../../src/db/client';
 import { addSource, listSources, removeSource, setSourceActive, type SourceRow } from '../../src/db/repo/sources';
 import { LlmError } from '../../src/llm/types';
@@ -15,8 +17,8 @@ export default function SourcesScreen() {
   const [rows, setRows] = useState<SourceRow[]>([]);
   const [url, setUrl] = useState('');
   const [title, setTitle] = useState('');
-  const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const searching = useRef(false);
 
   const reload = useCallback(async () => {
     setRows(await listSources(db));
@@ -34,36 +36,43 @@ export default function SourcesScreen() {
   }
 
   async function add() {
-    setBusy(true);
     setMessage(null);
     try {
       const feedUrl = new URL(url.trim()).toString();
       const probed = await probeFeed(feedUrl);
-      await addSource(db, { title: title.trim() || probed.title, feedUrl, addedBy: 'user' });
+      const saved = await addSource(db, { title: title.trim() || probed.title, feedUrl, addedBy: 'user' });
       setUrl('');
       setTitle('');
       await reload();
-      setMessage('Kaynak eklendi.');
+      setMessage(saved.status === 'exists' ? 'Bu kaynak zaten açık.' : 'Kaynak eklendi.');
     } catch (err) {
       setMessage(err instanceof Error ? err.message : 'Kaynak eklenemedi.');
-    } finally {
-      setBusy(false);
     }
   }
 
   async function discover() {
-    setBusy(true);
+    if (searching.current) return;
     setMessage(null);
+    if (!(await onWifi())) {
+      setMessage('Wi-Fi yok. Mobil veriyle kaynak aranmaz.');
+      return;
+    }
+    searching.current = true;
+    setMessage('Wi-Fi’de arka planda aranıyor.');
     try {
       const result = await discoverFeeds(db);
+      if (result.sources.length) {
+        await fetchSourceFeeds(db, result.sources);
+        DeviceEventEmitter.emit(ARTICLES_CHANGED);
+      }
       await reload();
       setMessage(
         result.added > 0 ? `${result.added} yeni kaynak eklendi.` : 'Yeni bir akış doğrulanamadı.',
       );
     } catch (err) {
-      setMessage(err instanceof LlmError ? err.message : 'Arama tamamlanamadı.');
+      setMessage(err instanceof LlmError ? err.message : 'Wi-Fi açıkken arama yeniden denenecek.');
     } finally {
-      setBusy(false);
+      searching.current = false;
     }
   }
 
@@ -97,11 +106,11 @@ export default function SourcesScreen() {
         </View>
         <View style={styles.actions}>
           <Button
-            label={busy ? 'Aranıyor…' : 'İlgi alanlarına göre bul'}
+            label="İlgi alanlarına göre bul"
             icon="search"
             variant="secondary"
             onPress={() => {
-              if (!busy) void discover();
+              void discover();
             }}
           />
         </View>

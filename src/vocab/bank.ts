@@ -301,4 +301,284 @@ export const LESSON_BANK: BankLesson[] = [
     correctionGuidance:
       'Stepping into a neglected complaint is the meaning. "Şikâyet ettim" is the opposite role. El atmak or ele almak can be correct. The dative is natural: şikâyete el atmak.',
   },
+  {
+    word: 'yadırgamak',
+    partOfSpeech: 'verb',
+    englishMeaning: 'to find something strange because you are not used to it',
+    bilingualExplanation:
+      'Yadırgamak is the opposite of feeling at home. Bir şeyi alışık olmadığın için tuhaf bulmak. A new city, a formal you, or a silence can be yadırganır. Alışmak is settling in. Yadırgamak is the first, uncomfortable look.',
+    pronunciation: 'ya-dır-ga-MAK',
+    exampleTurkish: 'Küçük kasabada herkesin birbirini tanımasını başta yadırgadım.',
+    exampleEnglish: 'At first I found it strange that everyone in the small town knew each other.',
+    challengePrompt: 'She found it odd that nobody locked their doors.',
+    referenceAnswer: 'Kimsenin kapısını kilitlememesini yadırgadı.',
+    correctionGuidance:
+      'The oddness of unlocked doors is the target. "Korktu" is a different feeling. Yadırgamak should appear; tuhaf bulmak is partial unless the not-being-used-to it is clear.',
+  },
+  {
+    word: 'katlanmak',
+    partOfSpeech: 'verb',
+    englishMeaning: 'to put up with something unpleasant',
+    bilingualExplanation:
+      'Katlanmak is enduring what you would rather not. Hoşlanmadığın bir şeye dayanmak. You katlanırsın noise, a rude relative, a long wait. Dayanmak is physical or moral strength. Katlanmak adds "I am bearing this, not enjoying it". It takes the dative: gürültüye katlanmak.',
+    pronunciation: 'kat-lan-MAK',
+    exampleTurkish: 'Komşunun gece çalışmasına bir süre katlandık, sonra konuştuk.',
+    exampleEnglish: 'We put up with the neighbor working at night for a while, then we talked.',
+    challengePrompt: 'I cannot put up with this heat any longer.',
+    referenceAnswer: 'Bu sıcağa daha fazla katlanamıyorum.',
+    correctionGuidance:
+      'Inability to endure the heat. "Sıcak sevmiyorum" is only partial. Katlanmak takes the dative: sıcağa katlanmak.',
+  },
+  {
+    word: 'özenmek',
+    partOfSpeech: 'verb',
+    englishMeaning: 'to take special care, to do something with attention to detail',
+    bilingualExplanation:
+      'Özenmek is caring about the finish. Bir işi özenle, aceleye getirmeden yapmak. You özenirsin a meal, a gift, a sentence. Dikkat etmek is being careful not to err. Özenmek is wanting it to be well made. The noun is özen.',
+    pronunciation: 'ö-zen-MEK',
+    exampleTurkish: 'Misafir geleceği için sofraya özenmiş, her tabağı ayrı yerleştirmiş.',
+    exampleEnglish: 'Because a guest was coming, she took care over the table and set each plate apart.',
+    challengePrompt: 'He took real care with the letter and rewrote it twice.',
+    referenceAnswer: 'Mektuba özenip onu iki kez baştan yazdı.',
+    correctionGuidance:
+      'Care and rewriting both belong. "Mektup yazdı" is incomplete. Özenmek or özen göstermek can be correct.',
+  },
+  {
+    word: 'yüzüstü bırakmak',
+    partOfSpeech: 'phrase',
+    englishMeaning: 'to leave someone or a job stranded, to abandon it halfway',
+    bilingualExplanation:
+      'Yüzüstü bırakmak is dropping something while it still needs you. Yarım bırakıp gitmek, ortada bırakmak. You can yüzüstü bırak a friend who is waiting, or a repair you started. Bırakmak alone can be neutral. Yüzüstü bırakmak blames the leaving.',
+    pronunciation: 'yü-züs-tü bı-rak-MAK',
+    exampleTurkish: 'Projeyi teslim gününden bir hafta önce yüzüstü bıraktı.',
+    exampleEnglish: 'He abandoned the project a week before it was due.',
+    challengePrompt: 'They left us stranded at the station and did not come back.',
+    referenceAnswer: 'Bizi istasyonda yüzüstü bırakıp geri dönmediler.',
+    correctionGuidance:
+      'Abandonment, not a simple goodbye. "Gittiler" is incorrect. Yüzüstü bırakmak is the phrase to look for.',
+  },
+  {
+    word: 'savuşturmak',
+    partOfSpeech: 'verb',
+    englishMeaning: 'to dodge a question, a problem, or a blow and get past it',
+    bilingualExplanation:
+      'Savuşturmak is slipping out of something that was coming at you. Bir soruyu, tehlikeyi ya da isteği üzerinden atlatmak. Geçiştirmek waves a thing through. Savuşturmak is more active: you fend it off. A crisis can be savuşturulur, and so can an awkward question.',
+    pronunciation: 'sa-vuş-tur-MAK',
+    exampleTurkish: 'Eleştiriyi şakaya çevirip savuşturdu.',
+    exampleEnglish: 'He turned the criticism into a joke and dodged it.',
+    challengePrompt: 'She managed to fend off the extra work her manager tried to give her.',
+    referenceAnswer: 'Müdürünün vermeye çalıştığı ek işi savuşturdu.',
+    correctionGuidance:
+      'She avoids taking the work, she does not finish it. "İşi yaptı" is the opposite. Savuşturmak should be in the sentence.',
+  },
+  {
+    word: 'boyun eğmek',
+    partOfSpeech: 'phrase',
+    englishMeaning: 'to give in, to submit after resisting',
+    bilingualExplanation:
+      'Boyun eğmek is bending the neck. Direndikten sonra kabul etmek, teslim olmak. You boyun eğersin pressure, a rule, or a person with power. Kabul etmek can be willing. Boyun eğmek says the will was pushed down. It takes the dative: karara boyun eğmek.',
+    pronunciation: 'bo-yun eğ-MEK',
+    exampleTurkish: 'Uzun tartışmadan sonra aile baskısına boyun eğdi.',
+    exampleEnglish: 'After a long argument she gave in to the family pressure.',
+    challengePrompt: 'He refused for weeks, then finally gave in to the doctor’s advice.',
+    referenceAnswer: 'Haftalarca direndi, sonunda doktorun öğüdüne boyun eğdi.',
+    correctionGuidance:
+      'There should be resistance first, then surrender. "Kabul etti" is partial if the earlier refusal disappears. Boyun eğmek takes the dative.',
+  },
+  {
+    word: 'benimsemek',
+    partOfSpeech: 'verb',
+    englishMeaning: 'to take an idea, a habit, or a person on as your own',
+    bilingualExplanation:
+      'Benimsemek is making something yours. Bir fikri, alışkanlığı ya da insanı kendinden saymak. Kabul etmek is agreeing. Benimsemek goes further: you live with it. A city, a custom, or a child can be benimsenir.',
+    pronunciation: 'be-nim-se-MEK',
+    exampleTurkish: 'Yeni ülkenin yemek saatlerini çabuk benimsedi.',
+    exampleEnglish: 'She quickly made the new country’s mealtimes her own.',
+    challengePrompt: 'The team never really took the new rule on as theirs.',
+    referenceAnswer: 'Ekip yeni kuralı hiçbir zaman tam olarak benimsemedi.',
+    correctionGuidance:
+      'Not merely hearing the rule. "Kuralı duydu" is incorrect. Benimsemek is the verb to look for; kabul etmek is only partial.',
+  },
+  {
+    word: 'ürkmek',
+    partOfSpeech: 'verb',
+    englishMeaning: 'to be startled or shy away from something unsettling',
+    bilingualExplanation:
+      'Ürkmek is a small flinch. Birden çekinmek, ürperip geri durmak. A loud noise, a dark street, or too much attention can make you ürk. Korkmak is fuller fear. Ürkmek is the first step back. Ürkütmek is causing that flinch.',
+    pronunciation: 'ürk-MEK',
+    exampleTurkish: 'Kapı aniden çalınınca çocuk ürktü.',
+    exampleEnglish: 'The child startled when the door rang all at once.',
+    challengePrompt: 'She shied away from speaking in front of so many people.',
+    referenceAnswer: 'Bu kadar çok kişinin önünde konuşmaktan ürktü.',
+    correctionGuidance:
+      'A flinch, not panic. "Bayılacak gibi oldu" is too strong. Ürkmek or ürkütmek can be correct depending on who causes the feeling.',
+  },
+  {
+    word: 'buruk',
+    partOfSpeech: 'adjective',
+    englishMeaning: 'bitter in taste, or a feeling that has a sour edge',
+    bilingualExplanation:
+      'Buruk describes a taste and a mood. Tadı kekre, içi buruktur. A memory, a smile, or a farewell can be buruk: not pure sadness, something that puckers. Acı is sharper pain. Buruk is the aftertaste.',
+    pronunciation: 'bu-RUK',
+    exampleTurkish: 'Vedalaşırken gülümsemesi buruktu.',
+    exampleEnglish: 'As they said goodbye, her smile had a bitter edge.',
+    challengePrompt: 'The victory left him with a bitter feeling he could not explain.',
+    referenceAnswer: 'Zafer ona açıklayamadığı buruk bir his bıraktı.',
+    correctionGuidance:
+      'A sour aftertaste, not rage. "Kızgındı" is incorrect. Buruk should describe the feeling. Accept buruk bir sevinç only if the sentence shows the edge, not pure joy.',
+  },
+  {
+    word: 'tasasız',
+    partOfSpeech: 'adjective',
+    englishMeaning: 'free of worry, light in a way that can be carefree or careless',
+    bilingualExplanation:
+      'Tasasız is having no tasa, no worry sitting on you. Kaygısız, derdi yokmuş gibi. It can be a compliment (she slept tasasız) or a mild criticism (he spends money tasasız). Rahat is broader. Tasasız is specifically the absence of worry.',
+    pronunciation: 'ta-sa-SIZ',
+    exampleTurkish: 'Sınavdan sonra ilk kez tasasız uyudu.',
+    exampleEnglish: 'After the exam she slept free of worry for the first time.',
+    challengePrompt: 'He talks about money as if he had no worries at all.',
+    referenceAnswer: 'Paradan tasasızmış gibi söz ediyor.',
+    correctionGuidance:
+      'The lack of worry is the point. "Mutlu" is only partial. Tasasız or kaygısız can be correct.',
+  },
+  {
+    word: 'ayıplamak',
+    partOfSpeech: 'verb',
+    englishMeaning: 'to judge someone’s behavior as improper',
+    bilingualExplanation:
+      'Ayıplamak is a social verdict. Bir davranışı yakışıksız bulup kınamak. You ayıplarsın lateness, loud laughter, or how someone dresses. Eleştirmek can be about work. Ayıplamak is about what "people" consider unbecoming. The noun is ayıp.',
+    pronunciation: 'a-yıp-la-MAK',
+    exampleTurkish: 'Yaşlı adam, sofrada telefonla konuşmasını ayıpladı.',
+    exampleEnglish: 'The old man judged it improper that he talked on the phone at the table.',
+    challengePrompt: 'They thought it was shameful that she traveled alone.',
+    referenceAnswer: 'Yalnız seyahat etmesini ayıpladılar.',
+    correctionGuidance:
+      'Moral disapproval, not a legal complaint. "Kızdılar" is partial. Ayıplamak should be the verb.',
+  },
+  {
+    word: 'sürüklenmek',
+    partOfSpeech: 'verb',
+    englishMeaning: 'to be carried along by events, without really steering',
+    bilingualExplanation:
+      'Sürüklenmek is being pulled. Olayların seni götürmesi, iradenin zayıf kalması. A current sürükler a boat. A busy week can sürükle you from meeting to meeting. Sürüklemek is doing the pulling. Sürüklenmek is being the one pulled.',
+    pronunciation: 'sü-rük-len-MEK',
+    exampleTurkish: 'O yıl işler o kadar yoğundu ki günlerin içinde sürüklendim.',
+    exampleEnglish: 'That year work was so heavy that I was carried along inside the days.',
+    challengePrompt: 'She felt she was being dragged from one obligation to the next.',
+    referenceAnswer: 'Bir yükümlülükten diğerine sürüklendiğini hissediyordu.',
+    correctionGuidance:
+      'She is not choosing the pace. "Çok çalıştı" is only partial. Sürüklenmek is the passive to look for.',
+  },
+  {
+    word: 'hatırına gelmek',
+    partOfSpeech: 'phrase',
+    englishMeaning: 'to occur to you, to come to mind',
+    bilingualExplanation:
+      'Hatırına gelmek is a thought arriving. Aklına gelmek is the everyday twin. Hatırına gelmek can feel a little warmer, as if the thought visits you. You do not fetch it; it comes. The possessor is the person: benim hatırıma geldi.',
+    pronunciation: 'ha-tı-rı-na gel-MEK',
+    exampleTurkish: 'Tam çıkarken anahtarı almadığım hatırıma geldi.',
+    exampleEnglish: 'Just as I was leaving, it occurred to me that I had not taken the key.',
+    challengePrompt: 'It only occurred to him later that he had forgotten her birthday.',
+    referenceAnswer: 'Doğum gününü unuttuğu ancak sonradan hatırına geldi.',
+    correctionGuidance:
+      'The thought arrives late. "Unuttu" alone is incomplete. Hatırına gelmek or aklına gelmek can both be correct.',
+  },
+  {
+    word: 'gözden kaçmak',
+    partOfSpeech: 'phrase',
+    englishMeaning: 'to escape notice, to be missed by the eye',
+    bilingualExplanation:
+      'Gözden kaçmak is slipping past attention. Fark edilmemek, bakılırken görülmemek. A typo, a person at the back, a small invoice can gözden kaçmak. Unutmak is a failure of memory. Gözden kaçmak is a failure of noticing. It is often accidental.',
+    pronunciation: 'göz-den kaç-MAK',
+    exampleTurkish: 'İsimdeki harf hatası herkesin gözünden kaçmış.',
+    exampleEnglish: 'The wrong letter in the name had escaped everyone’s notice.',
+    challengePrompt: 'A small crack in the cup escaped my notice.',
+    referenceAnswer: 'Fincandaki küçük çatlak gözümden kaçmış.',
+    correctionGuidance:
+      'Not noticing, not forgetting a fact you knew. "Unuttum" is only partial. Gözden kaçmak or gözümden kaçmak is the phrase.',
+  },
+  {
+    word: 'hakkını vermek',
+    partOfSpeech: 'phrase',
+    englishMeaning: 'to do justice to something, to give it the care or praise it deserves',
+    bilingualExplanation:
+      'Hakkını vermek is giving a thing its due. Bir yemeği, bir işi ya da bir insanı layık olduğu kadar iyi yapmak ya da anlatmak. You hakkını verirsin a song by singing it well, or a city by not describing it in a rush. It is praise and effort together.',
+    pronunciation: 'hak-kı-nı ver-MEK',
+    exampleTurkish: 'Bu tarifi ancak yavaş pişirirsen hakkını vermiş olursun.',
+    exampleEnglish: 'You only do this recipe justice if you cook it slowly.',
+    challengePrompt: 'A short summary cannot do justice to the book.',
+    referenceAnswer: 'Kısa bir özet kitabın hakkını veremez.',
+    correctionGuidance:
+      'The summary is too small for the book. "Kitap uzun" is incorrect. Hakkını vermek should appear, usually in the negative here.',
+  },
+  {
+    word: 'kulak asmamak',
+    partOfSpeech: 'phrase',
+    englishMeaning: 'to pay no heed, to refuse to listen',
+    bilingualExplanation:
+      'Kulak asmamak is not giving your ear. Söyleneni dinlememek, üstünde durmamak. You kulak asmazsın gossip, a warning, or advice you have decided against. Duymamak means the sound did not reach you. Kulak asmamak means it reached you and you set it aside.',
+    pronunciation: 'ku-lak as-ma-MAK',
+    exampleTurkish: 'Herkes riski anlatmasına rağmen kulak asmadı.',
+    exampleEnglish: 'Even though everyone explained the risk, he paid no heed.',
+    challengePrompt: 'She refused to listen to the rumors and kept working.',
+    referenceAnswer: 'Dedikodulara kulak asmayıp çalışmaya devam etti.',
+    correctionGuidance:
+      'She hears the rumors and declines them. "Duymadı" is incorrect. Kulak asmamak is the phrase; görmezden gelmek is a near alternative if the sentence is natural.',
+  },
+  {
+    word: 'ağırdan almak',
+    partOfSpeech: 'phrase',
+    englishMeaning: 'to go about something slowly, often on purpose',
+    bilingualExplanation:
+      'Ağırdan almak is taking the slow gear. Bir işi acele etmeden, bazen bilerek yavaş yürütmek. Savsaklamak judges you for letting it slide. Ağırdan almak can be wise (do not rush the decision) or stalling. The pace is the meaning.',
+    pronunciation: 'a-ğır-dan al-MAK',
+    exampleTurkish: 'Cevabı hemen vermedi, ağırdan aldı.',
+    exampleEnglish: 'He did not answer at once; he took it slowly.',
+    challengePrompt: 'Let us not rush the move; we should take our time.',
+    referenceAnswer: 'Taşınmayı acele etmeyelim, ağırdan alalım.',
+    correctionGuidance:
+      'A chosen slow pace. "Unuttuk" is incorrect. Ağırdan almak should be the phrase. Acele etmemek alone is partial.',
+  },
+  {
+    word: 'içten',
+    partOfSpeech: 'adjective',
+    englishMeaning: 'sincere, coming from the inside rather than from politeness',
+    bilingualExplanation:
+      'İçten describes a feeling that is not performed. Samimi, gösterişsiz. A thank-you, a smile, or an apology can be içten. Kibar can be only manners. İçten says the manners and the feeling match. The adverb is içtenlikle.',
+    pronunciation: 'iç-TEN',
+    exampleTurkish: 'Teşekkürü o kadar içtendi ki kimse kuşkulanmadı.',
+    exampleEnglish: 'Her thanks were so sincere that nobody doubted them.',
+    challengePrompt: 'He offered a sincere apology, not a polite formula.',
+    referenceAnswer: 'Kibarca bir cümle değil, içten bir özür diledi.',
+    correctionGuidance:
+      'Sincerity against empty politeness. "Özür diledi" is partial if the contrast disappears. İçten or içtenlikle should mark the apology.',
+  },
+  {
+    word: 'göze gelmek',
+    partOfSpeech: 'phrase',
+    englishMeaning: 'to catch someone’s eye, often someone’s favorable attention',
+    bilingualExplanation:
+      'Göze gelmek is arriving in a person’s sight in a way that matters. Göze batmak is being conspicuous and usually annoying. Göze girmek is winning favor. Göze gelmek is being noticed, often by someone whose opinion counts: hocanın gözüne gelmek. The dative person is common.',
+    pronunciation: 'gö-ze gel-MEK',
+    exampleTurkish: 'Sessiz çalışması hocanın gözüne geldi.',
+    exampleEnglish: 'Her quiet work caught the teacher’s eye.',
+    challengePrompt: 'The careful report caught the director’s attention.',
+    referenceAnswer: 'Özenli rapor müdürün gözüne geldi.',
+    correctionGuidance:
+      'Noticed with some approval, not mocked. Göze batmak would be the annoying kind of notice and is only partial here. Göze gelmek is the phrase.',
+  },
+  {
+    word: 'elinden gelmek',
+    partOfSpeech: 'phrase',
+    englishMeaning: 'to be within what you are able to do',
+    bilingualExplanation:
+      'Elinden gelmek measures ability, not mood. Yapabildiğin kadar. Elinden geleni yapmak is doing everything you can. Elinden gelmemek is being unable, not unwilling. İstememek is refusal. Elinden gelmemek is a limit.',
+    pronunciation: 'e-lin-den gel-MEK',
+    exampleTurkish: 'Yardımcı olmak istedim ama o gün elimden bir şey gelmedi.',
+    exampleEnglish: 'I wanted to help, but that day I was not able to do anything.',
+    challengePrompt: 'She does everything she can for her students.',
+    referenceAnswer: 'Öğrencileri için elinden geleni yapıyor.',
+    correctionGuidance:
+      'Effort up to her limit. "Öğrencilerini seviyor" misses the effort. Elinden geleni yapmak is the set phrase and should be accepted.',
+  },
 ];

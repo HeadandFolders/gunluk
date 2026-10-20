@@ -3,6 +3,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { listCorrectedEntryIds } from '../../src/db/repo/corrections';
 import { useDb } from '../../src/db/client';
 import { createEntry, searchEntries } from '../../src/db/repo/entries';
 import type { Entry } from '../../src/db/schema';
@@ -14,10 +15,13 @@ export default function EntriesScreen() {
   const db = useDb();
   const [query, setQuery] = useState('');
   const [entries, setEntries] = useState<Entry[]>([]);
+  const [corrected, setCorrected] = useState<Set<string>>(new Set());
 
   const load = useCallback(
     async (q: string) => {
-      setEntries(await searchEntries(db, q));
+      const [rows, reviewed] = await Promise.all([searchEntries(db, q), listCorrectedEntryIds(db)]);
+      setEntries(rows);
+      setCorrected(reviewed);
     },
     [db],
   );
@@ -69,7 +73,9 @@ export default function EntriesScreen() {
         }
         renderItem={({ item }) => (
           <Pressable
-            onPress={() => router.push(`/entry/${item.id}`)}
+            onPress={() =>
+              router.push(corrected.has(item.id) ? `/correction/${item.id}` : `/entry/${item.id}`)
+            }
             style={({ pressed }) => [styles.row, pressed && { opacity: 0.7 }]}
           >
             <View style={styles.rowHeader}>

@@ -47,7 +47,7 @@ export default function LlmSettingsScreen() {
         ]);
         if (!alive) return;
         setHasKey(Boolean(stored));
-        if (cloudModel) setDeepModel(cloudModel);
+        setDeepModel(effectiveSetting(SETTING_KEYS.deepModel, cloudModel));
         setBaseUrl(cloudUrl ?? '');
         setLanUrl(url ?? '');
         setLanModel(lan ?? '');

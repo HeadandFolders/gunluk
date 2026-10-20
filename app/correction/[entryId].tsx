@@ -1,26 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { applyAccepted, toSegments, type LocatedItem } from '../../src/correct/align';
+import { toSegments, type LocatedItem } from '../../src/correct/align';
 import { correctEntry, deepCorrectEntry } from '../../src/correct/pipeline';
 import { CATEGORY_INFO, SEVERITY_LABEL, type Severity } from '../../src/correct/taxonomy';
 import { useDb } from '../../src/db/client';
-import {
-  getLatestCorrection,
-  setItemAccepted,
-  type Correction,
-} from '../../src/db/repo/corrections';
-import { getEntry, updateEntryBody } from '../../src/db/repo/entries';
-import { rememberCorrection } from '../../src/db/repo/vocab';
+import { getLatestCorrection, type Correction } from '../../src/db/repo/corrections';
+import { getEntry } from '../../src/db/repo/entries';
 import type { CorrectionItem } from '../../src/db/schema';
 import { resolveDeepRoute, type DeepRoute } from '../../src/llm/deep';
 import { ModelBanner, useModelStatus } from '../../src/llm/ModelBanner';
@@ -102,25 +90,8 @@ export default function CorrectionScreen() {
     }
   }
 
-  async function decide(item: CorrectionItem, accepted: boolean | null) {
-    const next = item.accepted === accepted ? null : accepted;
-    await setItemAccepted(db, item.id, next);
-    setItems((prev) => prev.map((i) => (i.id === item.id ? { ...i, accepted: next } : i)));
-    if (next === true) {
-      await rememberCorrection(db, item.replacement, item.explanation, entryId);
-    }
-  }
-
   const working = busy || deepBusy;
-  const located = items.map(asLocated);
-  const segments = toSegments(body, located);
-  const finalText = applyAccepted(body, located);
-  const acceptedCount = items.filter((i) => i.accepted).length;
-
-  async function commit() {
-    await updateEntryBody(db, entryId, finalText);
-    router.back();
-  }
+  const segments = toSegments(body, items.map(asLocated));
 
   return (
     <ScrollView contentContainerStyle={styles.content}>
@@ -191,24 +162,11 @@ export default function CorrectionScreen() {
             <>
               <View style={styles.itemsHeader}>
                 <SectionLabel>{items.length} düzeltme</SectionLabel>
-                <Text style={type.caption}>{acceptedCount} kabul edildi</Text>
               </View>
 
               {items.map((item) => (
-                <ItemCard key={item.id} item={item} onDecide={decide} />
+                <ItemCard key={item.id} item={item} />
               ))}
-
-              {acceptedCount > 0 ? (
-                <>
-                  <SectionLabel>Kabul ettiklerinle</SectionLabel>
-                  <Card>
-                    <Text style={type.body}>{finalText}</Text>
-                  </Card>
-                  <View style={{ marginTop: space.sm }}>
-                    <Button label="Yazıya geçir" icon="checkmark" onPress={() => void commit()} />
-                  </View>
-                </>
-              ) : null}
             </>
           )}
 
@@ -248,9 +206,7 @@ function DeepButton({ route, onPress }: { route: DeepRoute; onPress: () => void 
   );
 }
 
-function ChangeSpan({ item }: { item: LocatedItem & { accepted: boolean | null } }) {
-  if (item.accepted === false) return <Text>{item.original}</Text>;
-  if (item.accepted === true) return <Text style={styles.inserted}>{item.replacement}</Text>;
+function ChangeSpan({ item }: { item: LocatedItem }) {
   return (
     <Text>
       <Text style={styles.removed}>{item.original}</Text>
@@ -259,13 +215,7 @@ function ChangeSpan({ item }: { item: LocatedItem & { accepted: boolean | null }
   );
 }
 
-function ItemCard({
-  item,
-  onDecide,
-}: {
-  item: CorrectionItem;
-  onDecide: (item: CorrectionItem, accepted: boolean | null) => void;
-}) {
+function ItemCard({ item }: { item: CorrectionItem }) {
   const info = CATEGORY_INFO[item.category];
 
   return (
@@ -284,36 +234,6 @@ function ItemCard({
       {item.explanation ? (
         <Text style={[type.caption, { marginTop: space.sm }]}>{item.explanation}</Text>
       ) : null}
-
-      <View style={styles.actions}>
-        <Pressable
-          onPress={() => onDecide(item, true)}
-          style={[styles.action, item.accepted === true && styles.actionAccepted]}
-        >
-          <Ionicons
-            name="checkmark"
-            size={16}
-            color={item.accepted === true ? '#fff' : colors.success}
-          />
-          <Text style={[styles.actionLabel, item.accepted === true && { color: '#fff' }]}>
-            Kabul et
-          </Text>
-        </Pressable>
-
-        <Pressable
-          onPress={() => onDecide(item, false)}
-          style={[styles.action, item.accepted === false && styles.actionRejected]}
-        >
-          <Ionicons
-            name="close"
-            size={16}
-            color={item.accepted === false ? '#fff' : colors.muted}
-          />
-          <Text style={[styles.actionLabel, item.accepted === false && { color: '#fff' }]}>
-            Katılmıyorum
-          </Text>
-        </Pressable>
-      </View>
     </Card>
   );
 }
@@ -344,19 +264,5 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     overflow: 'hidden',
   },
-  actions: { flexDirection: 'row', gap: space.sm, marginTop: space.md },
-  action: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.xs,
-    paddingVertical: space.sm,
-    paddingHorizontal: space.md,
-    borderRadius: radius.sm,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  actionAccepted: { backgroundColor: colors.success, borderColor: colors.success },
-  actionRejected: { backgroundColor: colors.muted, borderColor: colors.muted },
-  actionLabel: { fontSize: 14, color: colors.text },
   dropped: { marginTop: space.md, fontStyle: 'italic' },
 });

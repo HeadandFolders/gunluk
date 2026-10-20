@@ -115,6 +115,12 @@ export default function SettingsScreen() {
       <SectionLabel>Öğrenme</SectionLabel>
       <View style={styles.group}>
         <Row
+          icon="book-outline"
+          title="Kelime dersleri"
+          detail="Listede en az yirmi kelime durur"
+          onPress={() => router.push('/settings/lessons')}
+        />
+        <Row
           icon="chatbubble-ellipses-outline"
           title="Soru listesi"
           detail="Albert Safin tarzı; beğenmediğini kaydır"

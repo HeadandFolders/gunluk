@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { DeviceEventEmitter } from 'react-native';
 
 import { useDb } from '../db/client';
-import { drainVocabCorrections } from './vocab-lessons';
+import { drainVocabCorrections, prepareVocabLessons } from './vocab-lessons';
 import { subscribeWifi } from './wifi';
 
 /** The lesson card listens for this and shows the correction once it is saved. */
@@ -14,9 +14,11 @@ export function VocabWifiListener() {
 
   useEffect(() => {
     return subscribeWifi(() => {
-      void drainVocabCorrections(db)
-        .then(() => DeviceEventEmitter.emit(VOCAB_CHANGED))
-        .catch(() => undefined);
+      void (async () => {
+        await drainVocabCorrections(db);
+        await prepareVocabLessons(db);
+        DeviceEventEmitter.emit(VOCAB_CHANGED);
+      })().catch(() => undefined);
     });
   }, [db]);
 

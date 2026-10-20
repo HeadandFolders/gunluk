@@ -1,11 +1,15 @@
-import { and, asc, desc, eq, isNull, ne, notInArray, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, like, ne, notInArray, or, sql } from 'drizzle-orm';
 
+import { BOOK_SOURCE_IDS } from '../../agents/book-sources';
 import { restorePlainText } from '../../corpus/extract';
 import { isThreadsUrl } from '../../lib/threads';
 import { foldTr } from '../../lib/turkish';
 import type { Db } from '../client';
 import { suggestionQueries } from './suggestions';
 import { article, excerpt, interest, source } from '../schema';
+
+/** Newly discovered publications stay visible for a week, then join normal ranking. */
+const FRESH_SOURCE_MS = 7 * 24 * 60 * 60 * 1000;
 
 export type ReadState = (typeof article.$inferSelect)['readState'];
 
@@ -14,6 +18,7 @@ export interface ArticleListItem {
   title: string;
   url: string;
   sourceTitle: string | null;
+  sourceId: string | null;
   topic: string | null;
   difficulty: string | null;
   readState: ReadState;
@@ -46,6 +51,7 @@ export async function listArticles(
   db: Db,
   filter: { topic?: string | null; saved?: boolean } = {},
   limit = 80,
+  pinLead = false,
 ): Promise<ArticleListItem[]> {
   const conditions = [
     notInArray(article.readState, ['dismissed', 'uninterested']),
@@ -55,22 +61,7 @@ export async function listArticles(
   if (filter.topic) conditions.push(eq(article.topic, filter.topic));
   if (filter.saved) conditions.push(eq(article.readState, 'saved'));
 
-  const rows = await db
-    .select({
-      id: article.id,
-      title: article.title,
-      url: article.url,
-      sourceTitle: source.title,
-      topic: article.topic,
-      difficulty: article.difficulty,
-      readState: article.readState,
-      liked: article.liked,
-      // The publication's standfirst. Null when the piece opens with newsletter
-      // boilerplate, in which case the feed shows the title alone.
-      preview: article.summary,
-    })
-    .from(article)
-    .leftJoin(source, eq(source.id, article.sourceId))
+  const rows = await selectArticles(db)
     .where(and(...conditions))
     // Unread first, then the live interest weight (swipes train this), then
     // the original curator score, then newest. Weight is a subquery so two
@@ -83,16 +74,111 @@ export async function listArticles(
     )
     .limit(limit);
 
-  const readable = rows.map((row) => ({
-    ...row,
-    title: restorePlainText(row.title),
-    preview: row.preview ? restorePlainText(row.preview) : null,
-  }));
+  // The ranked window is capped. Book posts and publications found this week
+  // are loaded beside it so a cold start cannot drop them off the end.
+  const feature = !filter.topic && !filter.saved;
+  const bookRows = feature
+    ? await selectArticles(db)
+        .where(and(...conditions, inArray(article.sourceId, BOOK_SOURCE_IDS)))
+        .orderBy(desc(article.publishedAt))
+        .limit(10)
+    : [];
+  const freshRows = feature
+    ? await selectArticles(db)
+        .where(
+          and(
+            ...conditions,
+            like(article.sourceId, 'found:%'),
+            gt(article.fetchedAt, Date.now() - FRESH_SOURCE_MS),
+          ),
+        )
+        .orderBy(desc(article.publishedAt))
+        .limit(8)
+    : [];
+
+  const showLead = pinLead && feature;
+  const lead = showLead
+    ? (
+        await selectArticles(db).where(
+          and(eq(article.lead, true), notInArray(article.readState, ['dismissed', 'uninterested'])),
+        )
+      ).sort(
+        (a, b) =>
+          (a.sourceTitle ?? '').localeCompare(b.sourceTitle ?? '', 'tr') ||
+          (b.publishedAt ?? 0) - (a.publishedAt ?? 0),
+      )
+    : [];
+  const leadIds = new Set(lead.map((row) => row.id));
+  const bookIds = new Set(bookRows.map((row) => row.id));
+  const freshIds = new Set(freshRows.map((row) => row.id));
+  const held = new Set([...leadIds, ...bookIds, ...freshIds]);
+  const readable = rows.filter((row) => !held.has(row.id)).map(toListItem);
 
   const threads = readable.filter((row) => isThreadsUrl(row.url));
   const rest = readable.filter((row) => !isThreadsUrl(row.url));
-  if (filter.topic || filter.saved) return [...threads, ...rest];
-  return [...threads, ...promoteMatches(rest, await suggestionQueries(db))];
+  const books = bookRows.filter((row) => !leadIds.has(row.id)).map(toListItem);
+  const fresh = freshRows
+    .filter((row) => !leadIds.has(row.id) && !bookIds.has(row.id))
+    .map(toListItem);
+  const ordered =
+    filter.topic || filter.saved
+      ? [...threads, ...rest]
+      : [...threads, ...books, ...fresh, ...promoteMatches(rest, await suggestionQueries(db))];
+  if (!lead.length) return ordered;
+
+  return [...lead.map(toListItem), ...ordered];
+}
+
+function selectArticles(db: Db) {
+  return db
+    .select({
+      id: article.id,
+      title: article.title,
+      url: article.url,
+      sourceTitle: source.title,
+      sourceId: article.sourceId,
+      topic: article.topic,
+      difficulty: article.difficulty,
+      readState: article.readState,
+      liked: article.liked,
+      publishedAt: article.publishedAt,
+      // The publication's standfirst. Null when the piece opens with newsletter
+      // boilerplate, in which case the feed shows the title alone.
+      preview: article.summary,
+    })
+    .from(article)
+    .leftJoin(source, eq(source.id, article.sourceId));
+}
+
+function toListItem(row: {
+  id: string;
+  title: string;
+  url: string;
+  sourceTitle: string | null;
+  sourceId: string | null;
+  topic: string | null;
+  difficulty: string | null;
+  readState: ReadState;
+  liked: boolean;
+  preview: string | null;
+}): ArticleListItem {
+  return {
+    id: row.id,
+    title: restorePlainText(row.title),
+    url: row.url,
+    sourceTitle: row.sourceTitle,
+    sourceId: row.sourceId,
+    topic: row.topic,
+    difficulty: row.difficulty,
+    readState: row.readState,
+    liked: row.liked,
+    preview: row.preview ? restorePlainText(row.preview) : null,
+  };
+}
+
+/** Drops the one-time pin after the reader has seen that feed. */
+export async function clearLead(db: Db): Promise<void> {
+  await db.update(article).set({ lead: false }).where(eq(article.lead, true));
 }
 
 export async function getArticle(db: Db, id: string) {

@@ -274,6 +274,49 @@ const MIGRATIONS: string[] = [
   ALTER TABLE share_signal ADD COLUMN topic_id TEXT;
   ALTER TABLE share_signal ADD COLUMN weight_raised INTEGER NOT NULL DEFAULT 0;
   `,
+
+  // 011 — one-time pin so a newly added source can lead the next Okuma list.
+  `
+  ALTER TABLE article ADD COLUMN lead INTEGER NOT NULL DEFAULT 0;
+  `,
+
+  // 012 — pretranslation of the one skimmed paragraph. The hash is SHA-256 of
+  // that paragraph, so the full article is never the cache key.
+  `
+  CREATE TABLE pretranslation (
+    hash       TEXT PRIMARY KEY NOT NULL,
+    paragraph  TEXT NOT NULL,
+    status     TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE pretranslation_sentence (
+    id             TEXT PRIMARY KEY NOT NULL,
+    paragraph_hash TEXT NOT NULL REFERENCES pretranslation(hash) ON DELETE CASCADE,
+    sentence_id    TEXT NOT NULL,
+    text           TEXT NOT NULL,
+    translation    TEXT
+  );
+  CREATE INDEX pretranslation_sentence_text_idx ON pretranslation_sentence (text);
+  CREATE UNIQUE INDEX pretranslation_sentence_key_idx ON pretranslation_sentence (paragraph_hash, sentence_id);
+
+  CREATE TABLE pretranslation_word (
+    id          TEXT PRIMARY KEY NOT NULL,
+    sentence_id TEXT NOT NULL REFERENCES pretranslation_sentence(id) ON DELETE CASCADE,
+    position    INTEGER NOT NULL,
+    surface     TEXT NOT NULL,
+    lemma       TEXT NOT NULL,
+    meaning     TEXT NOT NULL
+  );
+  CREATE INDEX pretranslation_word_sentence_idx ON pretranslation_word (sentence_id, position);
+
+  CREATE TABLE phrase_translation (
+    hash        TEXT PRIMARY KEY NOT NULL,
+    phrase      TEXT NOT NULL,
+    translation TEXT NOT NULL,
+    created_at  INTEGER NOT NULL
+  );
+  `,
 ];
 
 export async function migrate(db: SQLiteDatabase): Promise<void> {

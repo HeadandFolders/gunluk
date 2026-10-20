@@ -14,9 +14,9 @@ import { isUnmetered } from './wifi';
  *  - A repeating local notification fires at the chosen time. That part is
  *    reliable, and tapping it brings the user in to fetch with one tap.
  *  - A background task runs a few times a day and, when it finds Wi-Fi and
- *    today's fetch still undone, either does it or posts the prompt. This is
- *    what covers "I was offline at 08:00" — the task cannot run without a
- *    network, so the first time it does run, the user is connected.
+ *    today's fetch still undone, does the fetch. This covers "I was offline
+ *    at 08:00": the task cannot run without a network, so the first time it
+ *    does run on Wi-Fi, the search happens in the background.
  *
  * Nothing downloads on mobile data, and nothing runs before the user has
  * granted notification permission.
@@ -93,9 +93,8 @@ export async function cancelSchedule(): Promise<void> {
 }
 
 /**
- * The "you're on Wi-Fi now, shall I look?" prompt. Posted by the background
- * task when the daily window was missed, which on a phone that spends the
- * morning on mobile data is the normal case rather than the exception.
+ * Kept for an older notification that asked before downloading. The daily
+ * Wi-Fi task now fetches on its own, so nothing in the app posts this.
  */
 export async function askToScour(): Promise<void> {
   if (!(await Notifications.getPermissionsAsync()).granted) return;
@@ -125,18 +124,18 @@ export async function announceNewArticles(count: number): Promise<void> {
 const DONE_CHANNEL = 'scour-done';
 
 /** The notice after a tap-started fetch, whether or not anything new arrived. */
-export async function announceFeedReady(added: number | null): Promise<void> {
+export async function announceFeedReady(added: number): Promise<void> {
   if (!(await Notifications.getPermissionsAsync()).granted) return;
   await Notifications.setNotificationChannelAsync(DONE_CHANNEL, {
     name: 'Akış güncellendi',
     importance: Notifications.AndroidImportance.HIGH,
     sound: 'default',
   }).catch(() => undefined);
-  const found = added != null && added > 0;
+  const found = added > 0;
   await Notifications.scheduleNotificationAsync({
     content: {
       title: found ? 'Akış güncellendi!' : 'Akış kontrol edildi',
-      body: found ? 'Göz atmaya değer.' : added == null ? 'Arama tamamlanamadı.' : 'Yeni yazı yok.',
+      body: found ? 'Göz atmaya değer.' : 'Yeni yazı yok.',
       data: { action: 'open-read' },
     },
     trigger: {

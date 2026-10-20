@@ -4,6 +4,20 @@ import { newId } from '../../lib/id';
 import type { Db } from '../client';
 import { source } from '../schema';
 
+/** Same publication, whether the saved address is http, https, or has a trailing slash. */
+export function feedKey(raw: string): string {
+  let trimmed = raw.trim();
+  if (trimmed.startsWith('feed/')) trimmed = trimmed.slice('feed/'.length);
+  try {
+    const url = new URL(trimmed);
+    const host = url.hostname.toLowerCase().replace(/^www\./, '');
+    const path = url.pathname.replace(/\/$/, '') || '/';
+    return `${host}${path}${url.search}`;
+  } catch {
+    return trimmed.toLowerCase();
+  }
+}
+
 export type SourceRow = {
   id: string;
   title: string;
@@ -31,27 +45,37 @@ export async function setSourceActive(db: Db, id: string, active: boolean): Prom
   await db.update(source).set({ active }).where(eq(source.id, id));
 }
 
-/** Insert a feed the learner or the finder added. An existing URL is turned back on. */
+/**
+ * Insert a feed the learner or the finder added.
+ * A source the learner switched off stays off when the finder sees it again.
+ * The learner typing the same address turns it back on.
+ */
 export async function addSource(
   db: Db,
   input: { title: string; feedUrl: string; addedBy: 'user' | 'agent' },
-): Promise<'added' | 'enabled'> {
+): Promise<{ status: 'added' | 'enabled' | 'skipped' | 'exists'; id: string }> {
   const feedUrl = input.feedUrl.trim();
   const title = input.title.trim() || feedUrl;
-  const existing = await db.select().from(source).where(eq(source.feedUrl, feedUrl)).limit(1);
-  if (existing[0]) {
-    await db.update(source).set({ active: true, title }).where(eq(source.id, existing[0].id));
-    return 'enabled';
+  const key = feedKey(feedUrl);
+  const rows = await db.select().from(source);
+  const existing = rows.find((row) => feedKey(row.feedUrl) === key);
+  if (existing) {
+    if (!existing.active) {
+      if (input.addedBy !== 'user') return { status: 'skipped', id: existing.id };
+      await db.update(source).set({ active: true, title }).where(eq(source.id, existing.id));
+      return { status: 'enabled', id: existing.id };
+    }
+    return { status: 'exists', id: existing.id };
   }
-  const prefix = input.addedBy === 'user' ? 'user' : 'found';
+  const id = `${input.addedBy === 'user' ? 'user' : 'found'}:${newId()}`;
   await db.insert(source).values({
-    id: `${prefix}:${newId()}`,
+    id,
     title,
     feedUrl,
     addedBy: input.addedBy,
     active: true,
   });
-  return 'added';
+  return { status: 'added', id };
 }
 
 export async function removeSource(db: Db, id: string): Promise<void> {

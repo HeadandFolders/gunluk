@@ -154,6 +154,8 @@ export const article = sqliteTable('article', {
   difficulty: text('difficulty'),
   /** User tapped Beğen. Independent of readState; trains the topic weight. */
   liked: integer('liked', { mode: 'boolean' }).notNull().default(false),
+  /** Shown at the top of the next unfiltered Okuma list, then cleared. */
+  lead: integer('lead', { mode: 'boolean' }).notNull().default(false),
 });
 
 export const excerpt = sqliteTable('excerpt', {
@@ -286,6 +288,49 @@ export const vocabLesson = sqliteTable(
     index('vocab_lesson_queue_idx').on(t.correctionStatus, t.submittedAt),
   ],
 );
+
+/** One skimmed paragraph. `live` means the model reply could not be stored. */
+export const pretranslation = sqliteTable('pretranslation', {
+  hash: text('hash').primaryKey(),
+  paragraph: text('paragraph').notNull(),
+  status: text('status', { enum: ['ready', 'live'] }).notNull(),
+  createdAt: integer('created_at').notNull(),
+});
+
+export const pretranslationSentence = sqliteTable(
+  'pretranslation_sentence',
+  {
+    id: text('id').primaryKey(),
+    paragraphHash: text('paragraph_hash').notNull(),
+    sentenceId: text('sentence_id').notNull(),
+    text: text('text').notNull(),
+    translation: text('translation'),
+  },
+  (t) => [
+    index('pretranslation_sentence_text_idx').on(t.text),
+    uniqueIndex('pretranslation_sentence_key_idx').on(t.paragraphHash, t.sentenceId),
+  ],
+);
+
+export const pretranslationWord = sqliteTable(
+  'pretranslation_word',
+  {
+    id: text('id').primaryKey(),
+    sentenceId: text('sentence_id').notNull(),
+    position: integer('position').notNull(),
+    surface: text('surface').notNull(),
+    lemma: text('lemma').notNull(),
+    meaning: text('meaning').notNull(),
+  },
+  (t) => [index('pretranslation_word_sentence_idx').on(t.sentenceId, t.position)],
+);
+
+export const phraseTranslation = sqliteTable('phrase_translation', {
+  hash: text('hash').primaryKey(),
+  phrase: text('phrase').notNull(),
+  translation: text('translation').notNull(),
+  createdAt: integer('created_at').notNull(),
+});
 
 export type Entry = typeof entry.$inferSelect;
 export type NewEntry = typeof entry.$inferInsert;

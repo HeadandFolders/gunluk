@@ -6,12 +6,14 @@ import {
   createPrompt,
   deletePrompt,
   dislikePrompt,
+  listAnsweredPromptTexts,
+  listDislikedPromptTexts,
   listDislikedPrompts,
-  listUnusedFrom,
   listUnusedPrompts,
+  reschedulePrompt,
 } from '../db/repo/prompts';
 import { FORMER_LLM_BASE_URL, FORMER_LLM_MODEL, getSetting, SETTING_KEYS } from '../db/repo/settings';
-import { foldTr, isoDate, lowerTr } from '../lib/turkish';
+import { foldTr, isoDate } from '../lib/turkish';
 import { isShownQuestion } from './question-shape';
 import { createHttpProvider, parseJsonLoose } from '../llm/http';
 import { lanReachable } from '../llm/deep';
@@ -21,7 +23,6 @@ import { isUnmetered } from './wifi';
 const AGENT = 'questions';
 /** Questions kept ready for the day, so a swipe always has another one. */
 const DAY_SIZE = 10;
-const COOL_OK_MS = 30 * 60 * 1000;
 const COOL_ERR_MS = 10 * 60 * 1000;
 
 /**
@@ -118,13 +119,12 @@ function acceptable(raw: string): boolean {
 
 /**
  * Makes sure today has a full set of questions ready.
- * Drops the phone model's statements and diary fillers first, then fills
- * from the local bank so a swipe never lands on an empty day.
+ * Unanswered questions from earlier days are moved onto today first.
+ * The local bank fills whatever is still missing, including when the desktop
+ * model never ran. The model is only asked for the remainder.
  */
 export async function ensureTodayQuestion(db: Db): Promise<void> {
-  await removeQuotedPrompts(db);
-  await retireWeakPrompts(db);
-  await fillToday(db);
+  await refillQuestions(db);
 }
 
 /**
@@ -133,21 +133,84 @@ export async function ensureTodayQuestion(db: Db): Promise<void> {
  */
 export async function dismissQuestion(db: Db, id: string): Promise<void> {
   await dislikePrompt(db, id);
-  await fillToday(db);
+  await ensureTodayQuestion(db);
+}
+
+async function countToday(db: Db, today = isoDate()): Promise<number> {
+  const unused = await listUnusedPrompts(db);
+  return unused.filter((row) => row.scheduledFor === today && acceptable(row.textTr)).length;
+}
+
+async function blockedTexts(db: Db): Promise<Set<string>> {
+  const [unused, disliked, answered] = await Promise.all([
+    listUnusedPrompts(db),
+    listDislikedPromptTexts(db),
+    listAnsweredPromptTexts(db),
+  ]);
+  return new Set(
+    [...unused.map((row) => row.textTr), ...disliked, ...answered]
+      .map((text) => foldTr(text.trim()))
+      .filter(Boolean),
+  );
+}
+
+/**
+ * Every unanswered question from before today joins today's set.
+ * A duplicate text is dropped. Future questions are pulled in only until
+ * the day reaches its minimum, so a later day is not emptied in advance.
+ */
+async function moveUnusedOntoToday(db: Db): Promise<void> {
+  const today = isoDate();
+  const unused = await listUnusedPrompts(db);
+  const seen = new Set<string>();
+  const past: typeof unused = [];
+  const future: typeof unused = [];
+
+  for (const row of unused) {
+    if (!acceptable(row.textTr)) continue;
+    const key = foldTr(row.textTr.trim());
+    if (row.scheduledFor < today) {
+      past.push(row);
+      continue;
+    }
+    if (row.scheduledFor > today) {
+      future.push(row);
+      continue;
+    }
+    if (!key || seen.has(key)) {
+      await deletePrompt(db, row.id);
+      continue;
+    }
+    seen.add(key);
+  }
+
+  for (const row of past) {
+    const key = foldTr(row.textTr.trim());
+    if (!key || seen.has(key)) {
+      await deletePrompt(db, row.id);
+      continue;
+    }
+    seen.add(key);
+    await reschedulePrompt(db, row.id, today);
+  }
+
+  for (const row of future) {
+    const key = foldTr(row.textTr.trim());
+    if (!key || seen.has(key)) {
+      await deletePrompt(db, row.id);
+      continue;
+    }
+    if (seen.size >= DAY_SIZE) continue;
+    seen.add(key);
+    await reschedulePrompt(db, row.id, today);
+  }
 }
 
 /** Keeps ten acceptable questions scheduled for today, without a model call. */
-async function fillToday(db: Db): Promise<void> {
+async function fillFromBank(db: Db): Promise<void> {
   const today = isoDate();
-  const unused = await listUnusedPrompts(db);
-  const disliked = await listDislikedPrompts(db, 40);
-  const avoid = new Set(
-    [
-      ...unused.map((p) => p.textTr),
-      ...disliked.filter((p) => p.scheduledFor === today).map((p) => p.textTr),
-    ].map((text) => foldTr(text.trim())),
-  );
-  let have = unused.filter((p) => p.scheduledFor === today && acceptable(p.textTr)).length;
+  const avoid = await blockedTexts(db);
+  let have = await countToday(db, today);
   let salt = have;
   while (have < DAY_SIZE) {
     const pick = pickFresh(avoid, salt);
@@ -181,50 +244,56 @@ function pickFresh(avoid: Set<string>, salt: number): { tr: string; en: string }
  */
 export async function refillQuestions(db: Db, opts: { force?: boolean } = {}): Promise<number> {
   const today = isoDate();
+  await removeQuotedPrompts(db);
   await retireWeakPrompts(db);
-  const unused = await listUnusedFrom(db, today);
-  const stocked = unused.filter((p) => p.scheduledFor === today && acceptable(p.textTr));
-  if (!opts.force && stocked.length >= DAY_SIZE) return 0;
+  await moveUnusedOntoToday(db);
+  await fillFromBank(db);
+
+  const stocked = await countToday(db, today);
+  if (!opts.force && stocked >= DAY_SIZE) return 0;
   if (!opts.force && !(await isUnmetered())) return 0;
 
   const last = await latestAgentRun(db, AGENT);
-  if (!opts.force && last) {
+  if (!opts.force && last?.status === 'error') {
     const age = Date.now() - (last.endedAt ?? last.startedAt);
-    if (last.status === 'ok' && age < COOL_OK_MS) return 0;
-    if (last.status === 'error' && age < COOL_ERR_MS) return 0;
+    if (age < COOL_ERR_MS) return 0;
   }
 
-  const provider = await resolveFormerModel(db);
   const startedAt = Date.now();
+  let saved = 0;
+  let tokens = 0;
   try {
-    const made = await askModel(
-      db,
-      provider,
-      new Set(unused.map((p) => lowerTr(p.textTr.trim()))),
-    );
-    const taken = new Set(unused.map((p) => p.scheduledFor));
-    let date = today;
-    let saved = 0;
-    for (const q of made.questions) {
-      date = nextOpen(taken, date);
-      taken.add(date);
-      await createPrompt(db, {
-        textTr: q.tr,
-        textNative: q.en,
-        scheduledFor: date,
-        origin: 'agent-remote',
-        rationale: 'gemma',
-      });
-      saved += 1;
-      date = addDays(date, 1);
+    const provider = await resolveFormerModel(db);
+    const avoid = await blockedTexts(db);
+    let rounds = 0;
+    while (rounds < 3) {
+      const haveNow = await countToday(db, today);
+      if (!opts.force && haveNow >= DAY_SIZE) break;
+      const want = opts.force && rounds === 0 ? 4 : DAY_SIZE - haveNow;
+      if (want <= 0) break;
+      const made = await askModel(db, provider, avoid, Math.min(DAY_SIZE, want));
+      tokens += made.tokens;
+      for (const q of made.questions) {
+        await createPrompt(db, {
+          textTr: q.tr,
+          textNative: q.en,
+          scheduledFor: today,
+          origin: 'agent-remote',
+          rationale: 'gemma',
+        });
+        saved += 1;
+      }
+      rounds += 1;
+      if (opts.force) break;
     }
+    await fillFromBank(db);
     await recordAgentRun(db, {
       agent: AGENT,
       startedAt,
       status: 'ok',
-      itemsIn: stocked.length,
+      itemsIn: stocked,
       itemsOut: saved,
-      tokensUsed: made.tokens,
+      tokensUsed: tokens,
       costCents: 0,
     });
     return saved;
@@ -232,12 +301,14 @@ export async function refillQuestions(db: Db, opts: { force?: boolean } = {}): P
     await recordAgentRun(db, {
       agent: AGENT,
       startedAt,
-      status: 'error',
-      itemsIn: stocked.length,
-      errorText: err instanceof Error ? err.message : 'Soru listesi yazılamadı.',
+      status: saved > 0 ? 'ok' : 'error',
+      itemsIn: stocked,
+      itemsOut: saved,
+      tokensUsed: tokens,
+      errorText: saved > 0 ? null : err instanceof Error ? err.message : 'Soru listesi yazılamadı.',
     });
-    if (opts.force) throw err;
-    return 0;
+    if (opts.force && saved === 0) throw err;
+    return saved;
   }
 }
 
@@ -263,6 +334,7 @@ async function askModel(
   db: Db,
   provider: LlmProvider,
   seen: Set<string>,
+  want: number,
 ): Promise<{ questions: { tr: string; en: string }[]; tokens: number }> {
   const [entries, topics, disliked] = await Promise.all([
     listEntries(db, 40),
@@ -296,7 +368,7 @@ The learner enjoys Albert Safin's questions (Альберт Сафин, "100 ope
 Example of the voice, do not repeat it: "Korkmasaydın bu ay neyi denemek isterdin?"
 
 Return ONLY JSON: {"questions":[{"tr":"Turkish question?","en":"English question?"}]}
-Write 4 questions. No extra text.`,
+Write ${want} questions. No extra text.`,
       },
       {
         role: 'user',
@@ -318,26 +390,22 @@ Write 4 questions. No extra text.`,
     if (!acceptable(q.tr)) return false;
     if (!q.en.endsWith('?')) return false;
     if (quotesJournal(q.tr, bodies)) return false;
-    const key = lowerTr(q.tr);
+    const key = foldTr(q.tr.trim());
     if (seen.has(key)) return false;
     if (avoided.some((line) => tooClose(q.tr, line))) return false;
     seen.add(key);
     return true;
   });
   if (!questions.length) throw new LlmError('Model soru döndürmedi.', 'parse');
-  return { questions: questions.slice(0, 4), tokens: response.tokensUsed };
+  return { questions: questions.slice(0, want), tokens: response.tokensUsed };
 }
 
-/** Drops unused prompts that are statements, diary fillers, or phone-model output. */
+/** Drops unused prompts that are statements or diary fillers. Acceptable questions stay, whatever day they were written for. */
 async function retireWeakPrompts(db: Db): Promise<void> {
   const unused = await listUnusedPrompts(db);
   for (const row of unused) {
     if (row.origin === 'user') continue;
-    if (row.rationale === 'safin' || row.rationale === 'gemma') {
-      if (!acceptable(row.textTr)) await deletePrompt(db, row.id);
-      continue;
-    }
-    await deletePrompt(db, row.id);
+    if (!acceptable(row.textTr)) await deletePrompt(db, row.id);
   }
 }
 
@@ -408,17 +476,4 @@ function cleanPair(tr: unknown, en: unknown): { tr: string; en: string } | null 
   const english = en.replace(/\s+/g, ' ').trim().replace(/^["'“”«]+|["'“”»]+$/g, '');
   if (!turkish || !english) return null;
   return { tr: turkish, en: english };
-}
-
-function addDays(iso: string, days: number): string {
-  const [y, m, d] = iso.split('-').map(Number);
-  const date = new Date(y ?? 1970, (m ?? 1) - 1, d ?? 1);
-  date.setDate(date.getDate() + days);
-  return isoDate(date);
-}
-
-function nextOpen(taken: Set<string>, start: string): string {
-  let date = start;
-  for (let i = 0; i < 60 && taken.has(date); i++) date = addDays(date, 1);
-  return date;
 }

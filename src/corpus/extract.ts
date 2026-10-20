@@ -232,11 +232,24 @@ export interface Excerpt {
   hard: string[];
 }
 
-export function buildExcerpts(text: string): Excerpt[] {
-  const paragraphs = text
+/** Paragraphs the skim is willing to put in front of a reader. */
+export function readingParagraphs(text: string): string[] {
+  return text
     .split(/\n{2,}/)
     .map((p) => p.trim())
     .filter((p) => p.length > 60 && /\p{L}/u.test(p));
+}
+
+/**
+ * The one paragraph pretranslation is allowed to send.
+ * The skim may keep later paragraphs for reading; those stay untranslated.
+ */
+export function selectedParagraph(text: string): string | null {
+  return readingParagraphs(text)[0] ?? null;
+}
+
+export function buildExcerpts(text: string): Excerpt[] {
+  const paragraphs = readingParagraphs(text);
 
   const chunks: string[] = [];
   let current = '';

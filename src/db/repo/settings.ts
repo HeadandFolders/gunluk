@@ -37,6 +37,8 @@ export const FORMER_LLM_MODEL = 'google/gemma-4-e4b';
 /** Earlier builds stored the laptop LM Studio address. Treat that as unset. */
 const STALE_BASE_URLS = new Set([FORMER_LLM_BASE_URL]);
 const STALE_MODELS = new Set([FORMER_LLM_MODEL, 'qwen2.5-1.5b-instruct']);
+/** Preview id that thinking-stops with an empty correction. */
+const STALE_DEEP_MODELS = new Set(['gemini-3-flash-preview']);
 
 /** Served by LM Studio on the desktop. Empty until the user fills it in. */
 export const DEFAULT_DEEP_LAN_MODEL = 'qwen3.5-9b';
@@ -65,7 +67,8 @@ export function effectiveSetting(key: string, value: string | null): string {
   const trimmed = value?.trim() ?? '';
   const stale =
     (key === SETTING_KEYS.llmBaseUrl && STALE_BASE_URLS.has(trimmed)) ||
-    (key === SETTING_KEYS.llmModel && STALE_MODELS.has(trimmed));
+    (key === SETTING_KEYS.llmModel && STALE_MODELS.has(trimmed)) ||
+    (key === SETTING_KEYS.deepModel && STALE_DEEP_MODELS.has(trimmed));
   if (trimmed && !stale) return trimmed;
   return (DEFAULTS as Record<string, string | undefined>)[key] ?? '';
 }

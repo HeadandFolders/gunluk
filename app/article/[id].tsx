@@ -2,8 +2,9 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Linking from 'expo-linking';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { buildExcerpts, htmlToText } from '../../src/corpus/extract';
 import { useDb } from '../../src/db/client';
 import {
   getArticle,
@@ -111,18 +112,13 @@ export default function ArticleScreen() {
   ) : null;
 
   const list = (
-    <FlatList
-      style={styles.list}
-      data={blocks}
-      keyExtractor={(block) => block.key}
-      initialNumToRender={2}
-      maxToRenderPerBatch={2}
-      windowSize={5}
-      contentContainerStyle={styles.content}
-      ListHeaderComponent={header}
-      ListFooterComponent={footer}
-      renderItem={({ item: block }) => <ArticleBlock block={block} />}
-    />
+    <ScrollView style={styles.list} contentContainerStyle={styles.content}>
+      {header}
+      {blocks.map((block) => (
+        <ArticleBlock key={block.key} block={block} />
+      ))}
+      {footer}
+    </ScrollView>
   );
 
   return (
@@ -149,9 +145,10 @@ export default function ArticleScreen() {
 
 function blocksFor(item: ArticleDetail | null): Block[] {
   if (!item) return [];
-  const available = item.excerpts
+  const saved = item.excerpts
     .map((excerpt) => ({ ...excerpt, text: excerpt.text.trim() }))
     .filter((excerpt) => excerpt.text);
+  const available = saved.length ? saved : passages(item.rawText || item.summary || '');
   const excerpts: ArticleDetail['excerpts'] = [];
   let used = 0;
   for (const excerpt of available) {
@@ -173,6 +170,28 @@ function blocksFor(item: ArticleDetail | null): Block[] {
     });
   });
   return blocks;
+}
+
+/** Saved article text, used when the excerpt rows were never stored. */
+function passages(raw: string): ArticleDetail['excerpts'] {
+  const plain = readable(raw);
+  if (!plain) return [];
+  const built = buildExcerpts(plain);
+  if (built.length) {
+    return built.map((piece, index) => ({
+      id: `body-${index}`,
+      text: piece.text,
+      difficulty: piece.difficulty,
+      hard: piece.hard,
+    }));
+  }
+  return [{ id: 'body', text: plain, difficulty: null, hard: [] }];
+}
+
+function readable(raw: string): string {
+  const text = raw.trim();
+  if (!text) return '';
+  return /<[a-z][\s\S]*>/i.test(text) ? htmlToText(text) : text;
 }
 
 function ArticleBlock({ block }: { block: Block }) {

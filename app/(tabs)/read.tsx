@@ -17,9 +17,12 @@ import {
 import Swipeable from 'react-native-gesture-handler/Swipeable';
 
 import { fillSuggestionQuery } from '../../src/agents/topics';
+import { isBookSource } from '../../src/agents/book-sources';
+import { latestBookPostError } from '../../src/agents/scour';
 import { useDb } from '../../src/db/client';
 import { ensureReadingPack } from '../../src/db/seed';
 import {
+  clearLead,
   listArticles,
   listTopics,
   markUninterested,
@@ -193,8 +196,10 @@ export default function ReadScreen() {
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [draft, setDraft] = useState('');
   const [pendingShares, setPendingShares] = useState(0);
+  const [bookError, setBookError] = useState<string | null>(null);
 
-  const loadFeed = useCallback(async () => {
+  const focused = useRef(false);
+  const loadFeed = useCallback(async (pinLead = false) => {
     const ticket = ++request.current;
     const next = filterRef.current;
     const query = next === SAVED ? { saved: true as const } : { topic: next };
@@ -205,7 +210,7 @@ export default function ReadScreen() {
     };
     const listed = async () => {
       try {
-        return keep(await listArticles(db, query));
+        return keep(await listArticles(db, query, 80, pinLead && next == null));
       } catch {
         return [] as ArticleListItem[];
       }
@@ -223,10 +228,16 @@ export default function ReadScreen() {
       nextArticles = await listed();
     }
     if (ticket !== request.current) return;
+    const note =
+      next == null && !nextArticles.some((row) => isBookSource(row.sourceId))
+        ? await latestBookPostError(db).catch(() => null)
+        : null;
+    if (ticket !== request.current) return;
     setTopics(nextTopics);
     setSuggestions(nextSuggestions);
     setPendingShares(pending);
     setArticles(nextArticles);
+    setBookError(note);
     setReady(true);
   }, [db, sqlite]);
 
@@ -242,17 +253,22 @@ export default function ReadScreen() {
 
   useFocusEffect(
     useCallback(() => {
+      focused.current = true;
       const handle = InteractionManager.runAfterInteractions(() => {
-        void loadFeed();
+        void loadFeed(filterRef.current == null);
       });
-      return () => handle.cancel();
+      return () => {
+        focused.current = false;
+        handle.cancel();
+        void clearLead(db);
+      };
     }, [loadFeed]),
   );
 
   useEffect(() => {
     const subs = [SUGGESTIONS_CHANGED, ARTICLES_CHANGED].map((event) =>
       DeviceEventEmitter.addListener(event, () => {
-        void loadFeed();
+        void loadFeed(focused.current && filterRef.current == null);
       }),
     );
     return () => subs.forEach((sub) => sub.remove());
@@ -280,9 +296,12 @@ export default function ReadScreen() {
   const labelFor = useMemo(() => new Map(topics.map((t) => [t.id, t.label])), [topics]);
 
   async function uninterested(item: ArticleListItem) {
+    // Drop the row in place. Reloading would re-rank the whole list because
+    // the swipe also lowers that topic's weight, and that weight is only for
+    // the next fetch.
+    request.current += 1;
     setArticles((prev) => prev.filter((row) => row.id !== item.id));
     await markUninterested(db, item.id);
-    await loadFeed();
   }
 
   return (
@@ -313,6 +332,8 @@ export default function ReadScreen() {
         onAdd={() => void addTopic()}
         onRemove={(id) => void dropTopic(id)}
       />
+
+      {bookError ? <Text style={[type.caption, styles.bookError]}>{bookError}</Text> : null}
 
       <FlatList
         ref={listRef}
@@ -400,6 +421,11 @@ const styles = StyleSheet.create({
   },
   suggestAddLabel: { color: '#fff', fontWeight: '600' },
   suggestHint: { ...type.caption, marginTop: space.sm },
+  bookError: {
+    color: colors.danger,
+    marginHorizontal: space.lg,
+    marginBottom: space.sm,
+  },
   suggestChips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, marginTop: space.sm },
   suggestChip: {
     flexDirection: 'row',

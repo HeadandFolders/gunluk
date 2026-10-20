@@ -21,6 +21,7 @@ import { deleteEntry, getEntry, updateEntryBody, updateEntryNative } from '../..
 import { getPrompt, markPromptUsed } from '../../src/db/repo/prompts';
 import { countWords, formatDateTr } from '../../src/lib/turkish';
 import { colors, radius, space, type } from '../../src/ui/theme';
+import { GlossText } from '../../src/read/GlossText';
 
 const AUTOSAVE_MS = 600;
 
@@ -149,6 +150,13 @@ export default function EntryScreen() {
 
         {imageUri ? <Image source={{ uri: imageUri }} style={styles.page} resizeMode="contain" /> : null}
 
+        {imageUri && body.trim() ? (
+          <View style={styles.scanned}>
+            <Text style={type.caption}>Sayfadaki yazı</Text>
+            <GlossText text={body} textStyle={type.editor} />
+          </View>
+        ) : null}
+
         <TextInput
           value={body}
           onChangeText={onChange}
@@ -205,6 +213,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     backgroundColor: colors.surfaceAlt,
   },
+  scanned: { marginBottom: space.lg },
   promptBox: {
     backgroundColor: colors.accentSoft,
     borderRadius: radius.md,

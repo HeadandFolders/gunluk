@@ -1,15 +1,16 @@
-import { and, asc, desc, eq, gte, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNotNull, isNull } from 'drizzle-orm';
 
 import { newId } from '../../lib/id';
 import { isoDate } from '../../lib/turkish';
 import type { Db } from '../client';
 import { prompt, type Prompt } from '../schema';
 
+/** Today's unanswered set. Answered and swiped-away questions stay out. */
 export async function getPromptsFor(db: Db, date = isoDate()): Promise<Prompt[]> {
   return db
     .select()
     .from(prompt)
-    .where(and(eq(prompt.scheduledFor, date), eq(prompt.disliked, false)))
+    .where(and(eq(prompt.scheduledFor, date), eq(prompt.disliked, false), isNull(prompt.usedEntryId)))
     .orderBy(asc(prompt.id));
 }
 
@@ -65,6 +66,22 @@ export async function listDislikedPrompts(db: Db, limit = 12): Promise<Prompt[]>
 
 export async function dislikePrompt(db: Db, id: string): Promise<void> {
   await db.update(prompt).set({ disliked: true }).where(eq(prompt.id, id));
+}
+
+export async function listDislikedPromptTexts(db: Db): Promise<string[]> {
+  const rows = await db
+    .select({ textTr: prompt.textTr })
+    .from(prompt)
+    .where(eq(prompt.disliked, true));
+  return rows.map((row) => row.textTr);
+}
+
+export async function listAnsweredPromptTexts(db: Db): Promise<string[]> {
+  const rows = await db
+    .select({ textTr: prompt.textTr })
+    .from(prompt)
+    .where(isNotNull(prompt.usedEntryId));
+  return rows.map((row) => row.textTr);
 }
 
 /** Unused prompts scheduled on or after `from` (YYYY-MM-DD). */

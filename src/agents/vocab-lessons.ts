@@ -3,11 +3,13 @@ import { latestAgentRun, recordAgentRun } from '../db/repo/agents';
 import { budgetOpen, centsForTokens } from '../db/repo/budget';
 import {
   claimCorrection,
-  countByDate,
+  countOpenLessons,
   insertLessons,
   lemmasToAvoid,
-  listByDate,
+  LESSON_STOCK,
+  listOpenLessons,
   listQueuedCorrections,
+  listReviewedLessons,
   parseCorrection,
   releaseCorrection,
   resetStuckCorrections,
@@ -26,76 +28,88 @@ import { foldTr, isoDate, lowerTr } from '../lib/turkish';
 import { isOnline, isUnmetered } from './wifi';
 
 const AGENT = 'vocab';
-const COOL_SHORT_MS = 3 * 60 * 1000;
-const COOL_AHEAD_MS = 30 * 60 * 1000;
 const COOL_ERR_MS = 10 * 60 * 1000;
 
 export async function loadTutorBoard(db: Db): Promise<{ lessons: VocabLesson[]; ahead: number }> {
-  await ensureLessonBank(db);
-  const today = isoDate();
-  const [lessons, ahead] = await Promise.all([
-    listByDate(db, today),
-    countByDate(db, addDays(today, 1)),
-  ]);
-  return { lessons, ahead };
+  await ensureLessonStock(db);
+  const [open, reviewed] = await Promise.all([listOpenLessons(db), listReviewedLessons(db)]);
+  return { lessons: [...open, ...reviewed], ahead: open.length };
 }
 
-/** Puts today's ten lessons, and tomorrow's if the bank has them, on the phone. */
-export async function ensureLessonBank(db: Db): Promise<void> {
-  const today = isoDate();
-  await insertLessons(db, today, LESSON_BANK);
-  await insertLessons(db, addDays(today, 1), LESSON_BANK);
+/** Keeps at least twenty unfinished lessons on the phone, using the local bank. */
+export async function ensureLessonStock(db: Db): Promise<number> {
+  const open = await countOpenLessons(db);
+  if (open >= LESSON_STOCK) return 0;
+  return insertLessons(db, isoDate(), LESSON_BANK, { stock: LESSON_STOCK });
 }
 
 /**
- * When Wi-Fi is up and the local bank cannot fill a day, asks the model for
- * the rest. Feedback for a learner's sentence is never invented here.
+ * Tops up the on-phone list from the local bank, then on Wi-Fi asks for new
+ * words. A day that already has twenty waiting lessons still gains a few new
+ * ones the first time Wi-Fi is up that day.
  */
-export async function prepareVocabLessons(db: Db): Promise<number> {
-  await ensureLessonBank(db);
-  if (!(await isUnmetered())) return 0;
+export async function prepareVocabLessons(db: Db, opts: { force?: boolean } = {}): Promise<number> {
+  await ensureLessonStock(db);
+  if (!(await isUnmetered())) {
+    if (opts.force) {
+      throw new LlmError('Yeni kelime Wi-Fi’de hazırlanır. Şimdiki liste telefonda duruyor.', 'network');
+    }
+    return 0;
+  }
 
   const today = isoDate();
-  const tomorrow = addDays(today, 1);
-  const [todayCount, tomorrowCount] = await Promise.all([
-    countByDate(db, today),
-    countByDate(db, tomorrow),
-  ]);
-  const target = todayCount < 10 ? today : tomorrowCount < 10 ? tomorrow : null;
-  if (!target) return 0;
-
-  const have = target === today ? todayCount : tomorrowCount;
+  let open = await countOpenLessons(db);
   const last = await latestAgentRun(db, AGENT);
-  if (last) {
+  if (!opts.force && last) {
     const age = Date.now() - (last.endedAt ?? last.startedAt);
-    const cool = have === 0 || target === today ? COOL_SHORT_MS : COOL_AHEAD_MS;
-    if (last.status === 'ok' && age < cool) return 0;
-    if (last.status === 'error' && age < COOL_ERR_MS) return 0;
+    const ranToday = isoDate(new Date(last.endedAt ?? last.startedAt)) === today;
+    if (last.status === 'ok' && open >= LESSON_STOCK && ranToday) return 0;
+    if (last.status === 'error' && age < COOL_ERR_MS && open >= LESSON_STOCK) return 0;
   }
 
   const startedAt = Date.now();
+  let saved = 0;
+  let tokens = 0;
+  let billable = false;
   try {
-    const made = await askForLessons(db, 10 - have);
-    const saved = await insertLessons(db, target, made.lessons);
+    let rounds = 0;
+    while (rounds < 3) {
+      open = await countOpenLessons(db);
+      if (rounds > 0 && open >= LESSON_STOCK) break;
+      const grow = rounds === 0 && (opts.force || open >= LESSON_STOCK) ? (opts.force ? 5 : 4) : 0;
+      const need = Math.max(LESSON_STOCK - open, grow);
+      if (need <= 0) break;
+      const made = await askForLessons(db, Math.min(10, need));
+      saved += await insertLessons(db, today, made.lessons, { stock: open + made.lessons.length });
+      tokens += made.tokens;
+      billable = billable || made.billable;
+      rounds += 1;
+      if (grow > 0 && open >= LESSON_STOCK) break;
+    }
+    if (opts.force && saved === 0) {
+      throw new LlmError('Yeni kelime çıkmadı. Listedekiler telefonda duruyor.', 'parse');
+    }
     await recordAgentRun(db, {
       agent: AGENT,
       startedAt,
       status: 'ok',
-      itemsIn: have,
+      itemsIn: open,
       itemsOut: saved,
-      tokensUsed: made.tokens,
-      costCents: made.billable ? centsForTokens(made.tokens) : 0,
+      tokensUsed: tokens,
+      costCents: billable ? centsForTokens(tokens) : 0,
     });
     return saved;
   } catch (err) {
     await recordAgentRun(db, {
       agent: AGENT,
       startedAt,
-      status: 'error',
-      itemsIn: have,
-      errorText: err instanceof Error ? err.message : 'Kelime dersi hazırlanamadı.',
+      status: saved > 0 ? 'ok' : 'error',
+      itemsIn: open,
+      itemsOut: saved,
+      errorText: saved > 0 ? null : err instanceof Error ? err.message : 'Kelime dersi hazırlanamadı.',
     });
-    return 0;
+    if (opts.force && saved === 0) throw err;
+    return saved;
   }
 }
 
@@ -431,11 +445,4 @@ function sameSentence(a: string, b: string): boolean {
 function clean(value: unknown): string {
   if (typeof value !== 'string') return '';
   return value.replace(/\s+/g, ' ').trim();
-}
-
-function addDays(iso: string, days: number): string {
-  const [y, m, d] = iso.split('-').map(Number);
-  const date = new Date(y ?? 1970, (m ?? 1) - 1, d ?? 1);
-  date.setDate(date.getDate() + days);
-  return isoDate(date);
 }

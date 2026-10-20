@@ -5,9 +5,10 @@ import { DeviceEventEmitter } from 'react-native';
 
 import { useDb } from '../db/client';
 import { getScourSchedule, isScourEnabled } from '../db/repo/scour';
-import { announceNewArticles, applySchedule, askToScour, onWifi } from './schedule';
-import { lastScourAt, scourFeeds } from './scour';
-import { markScourAsked } from '../db/repo/scour';
+import { announceNewArticles, applySchedule, onWifi } from './schedule';
+import { discoverFeeds } from './discover';
+import { ensureBookPosts, fetchSourceFeeds, scourDoneSince, scourFeeds } from './scour';
+import { pretranslatePending } from '../translate/pretranslate';
 import { ARTICLES_CHANGED, startUserScour } from './user-scour';
 
 export { ARTICLES_CHANGED };
@@ -25,6 +26,21 @@ export function ScourListener() {
 
   useEffect(() => {
     let alive = true;
+    void ensureBookPosts(db).then((result) => {
+      if (alive && (result.added > 0 || result.error)) DeviceEventEmitter.emit(ARTICLES_CHANGED);
+    });
+
+    async function discoverOnly() {
+      if (!(await onWifi())) return;
+      try {
+        const found = await discoverFeeds(db);
+        if (!alive || !found.sources.length) return;
+        const added = await fetchSourceFeeds(db, found.sources);
+        if (alive && added > 0) DeviceEventEmitter.emit(ARTICLES_CHANGED);
+      } catch {
+        // discoverFeeds already recorded why the search failed.
+      }
+    }
 
     async function run() {
       const result = await scourFeeds(db);
@@ -39,29 +55,28 @@ export function ScourListener() {
 
       if (!(await onWifi())) return;
 
-      const last = await lastScourAt(db);
-      // First ever fetch: don't wait for the morning window — the seed pack
-      // alone is not a discovery surface.
-      if (last === null) {
-        await run().catch(() => undefined);
-        return;
-      }
-
       const schedule = await getScourSchedule(db);
       const windowStart = new Date();
       windowStart.setHours(schedule.hour, schedule.minute, 0, 0);
-      if (Date.now() < windowStart.getTime()) return;
-      if (last >= windowStart.getTime()) return;
-
-      const minutesPast = (Date.now() - windowStart.getTime()) / 60_000;
-      if (minutesPast <= 90) {
-        // Still in the morning window: fetch without asking.
+      // First ever fetch: don't wait for the morning window — the seed pack
+      // alone is not a discovery surface.
+      if (!(await scourDoneSince(db, 0))) {
         await run().catch(() => undefined);
-      } else {
-        // Missed the window earlier: ask, don't download by surprise.
-        await askToScour();
-        await markScourAsked(db);
+        return;
       }
+      if (Date.now() < windowStart.getTime()) {
+        await discoverOnly();
+        void pretranslatePending(db);
+        return;
+      }
+      if (await scourDoneSince(db, windowStart.getTime())) {
+        await discoverOnly();
+        void pretranslatePending(db);
+        return;
+      }
+
+      // Wi-Fi is up and today's fetch has not finished, so do it here.
+      await run().catch(() => undefined);
     })();
 
     const seen = new Set<string>();
