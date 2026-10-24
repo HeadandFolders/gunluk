@@ -1,7 +1,8 @@
-import { and, asc, desc, eq, gt, inArray, notInArray, or } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, notInArray, or, sql } from 'drizzle-orm';
 
 import { newId } from '../../lib/id';
 import { lowerTr } from '../../lib/turkish';
+import { OPEN_LESSON_STATUSES } from '../../vocab/lesson-counts';
 import type { Db } from '../client';
 import { vocabItem, vocabLesson } from '../schema';
 import { rememberPracticedWord } from './vocab';
@@ -98,14 +99,20 @@ export async function countByDate(db: Db, batchDate: string): Promise<number> {
   return rows.length;
 }
 
-const OPEN_STATUS = ['new', 'in_progress'] as const;
+const OPEN_STATUS = OPEN_LESSON_STATUSES;
 
 export async function countOpenLessons(db: Db): Promise<number> {
   const rows = await db
-    .select({ id: vocabLesson.id })
+    .select({ n: sql<number>`count(*)` })
     .from(vocabLesson)
     .where(inArray(vocabLesson.status, [...OPEN_STATUS]));
-  return rows.length;
+  return Number(rows[0]?.n ?? 0);
+}
+
+/** Every vocab lesson row saved on the phone, finished or not. */
+export async function countStoredLessons(db: Db): Promise<number> {
+  const rows = await db.select({ n: sql<number>`count(*)` }).from(vocabLesson);
+  return Number(rows[0]?.n ?? 0);
 }
 
 /** Lessons the learner has not finished, oldest first, from any day. */

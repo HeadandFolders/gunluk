@@ -24,8 +24,10 @@ export function startUserScour(db: Db): void {
     }
     try {
       const result = await scourFeeds(db);
+      if (result.busy) return;
       DeviceEventEmitter.emit(ARTICLES_CHANGED);
-      await announceFeedReady(result.added);
+      // The fetch already posted the count when new rows are on the Okuma list.
+      if (!result.announced) await announceFeedReady(result.added);
     } catch {
       // A thrown pass does not mean the search is over. The Wi-Fi background
       // task runs it again while today's fetch is still owed.

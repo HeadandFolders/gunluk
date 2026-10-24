@@ -22,6 +22,14 @@ function unmeteredLink(state: Network.NetworkState): boolean {
   );
 }
 
+/** Reports the current unmetered link, then each change. */
+export function subscribeUnmetered(onChange: (up: boolean) => void): () => void {
+  const consider = (state: Network.NetworkState) => onChange(unmeteredLink(state));
+  const sub = Network.addNetworkStateListener(consider);
+  void Network.getNetworkStateAsync().then(consider).catch(() => onChange(false));
+  return () => sub.remove();
+}
+
 /** Wi-Fi is up and the system has not declared the internet unreachable. */
 function wifiReady(state: Network.NetworkState): boolean {
   return unmeteredLink(state) && state.isInternetReachable !== false;

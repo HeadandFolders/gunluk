@@ -30,8 +30,7 @@ export function pretranslatePending(db: Db): Promise<number> {
 
 async function pretranslatePendingNow(db: Db): Promise<number> {
   if (!(await isUnmetered())) return 0;
-  const { model, apiKey } = openRouterSettings();
-  if (!model || !apiKey) return 0;
+  if (!(await openRouterSettings(db))) return 0;
 
   const rows = await db
     .select({
@@ -82,8 +81,8 @@ async function pretranslateParagraph(db: Db, paragraph: string, hash: string): P
 
   let parsed = null;
   try {
-    parsed = parseTranslation(await openRouterChat(request));
-    if (!parsed) parsed = parseTranslation(await openRouterChat(request));
+    parsed = parseTranslation(await openRouterChat(db, request));
+    if (!parsed) parsed = parseTranslation(await openRouterChat(db, request));
   } catch (err) {
     if (err instanceof LlmError && (err.kind === 'config' || err.kind === 'auth')) return;
     if (!(err instanceof LlmError)) throw err;

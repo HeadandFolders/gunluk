@@ -2,7 +2,6 @@ import { asc, eq, inArray } from 'drizzle-orm';
 
 import type { Db } from '../db/client';
 import { phraseTranslation, pretranslation, pretranslationSentence, pretranslationWord } from '../db/schema';
-import { newId } from '../lib/id';
 import { lowerTr } from '../lib/turkish';
 import { LlmError } from '../llm/types';
 import { mlkitTranslate } from './mlkit';
@@ -12,7 +11,7 @@ import {
   paragraphTokenBudget,
   TRANSLATION_SYSTEM_PROMPT,
 } from './openrouter';
-import { parseTranslation, type GlossWord } from './parse';
+import { type GlossWord } from './parse';
 import { sentenceKey, splitSentences } from './sentences';
 import { sha256 } from './sha256';
 
@@ -132,10 +131,9 @@ export async function translatePhrase(db: Db, phrase: string): Promise<string> {
   const known = await cachedPhrase(db, key);
   if (known) return known;
 
-  const { model, apiKey } = openRouterSettings();
-  if (!model || !apiKey) throw new LlmError('OpenRouter ayarı yok.', 'config');
+  if (!(await openRouterSettings(db))) throw new LlmError('Ayarlar’da OpenRouter modeli ve anahtarı yok.', 'config');
 
-  const raw = await openRouterChat({
+  const raw = await openRouterChat(db, {
     messages: [
       {
         role: 'system',

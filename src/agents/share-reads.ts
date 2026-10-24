@@ -13,6 +13,7 @@ import { parseJsonLoose } from '../llm/http';
 import { createCloudProvider } from '../llm/providers';
 import { LlmError } from '../llm/types';
 import { article } from '../db/schema';
+import { retainShownBatch, shownBatchIds } from '../db/repo/articles';
 import { isUnmetered } from './wifi';
 import { readSharedPage } from './shares';
 import { matchTopic } from './share-topic';
@@ -120,6 +121,7 @@ async function keepUrls(db: Db, raw: string, shares: ActiveShare[]): Promise<num
   const candidates = Array.isArray(parsed.urls) ? parsed.urls : [];
   const blocked = new Set((await sharedUrls(db)).map(canonicalUrl));
   const newestTopic = shares.find((row) => row.topicId)?.topicId ?? null;
+  const batchId = Date.now();
 
   let added = 0;
   for (const item of candidates) {
@@ -159,12 +161,14 @@ async function keepUrls(db: Db, raw: string, shares: ActiveShare[]): Promise<num
         relevanceScore: RELEVANCE,
         topic,
         readState: 'new',
+        batchId,
       });
       added += 1;
     } catch {
       // The URL is already in the feed.
     }
   }
+  if (added > 0) await retainShownBatch(db, batchId, await shownBatchIds(db, batchId));
   return added;
 }
 

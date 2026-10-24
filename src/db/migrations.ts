@@ -317,6 +317,53 @@ const MIGRATIONS: string[] = [
     created_at  INTEGER NOT NULL
   );
   `,
+
+  // 013 — articles inserted by one fetch share a batch. Okuma tints only the
+  // newest batch that still has a visible article. A fetch that adds nothing
+  // leaves the previous batch in place.
+  `
+  ALTER TABLE article ADD COLUMN batch_id INTEGER;
+  `,
+
+  // 014 — Deathmode pool. Separate from articles. used_words are Reverso lookups
+  // that already produced a stored sentence.
+  `
+  CREATE TABLE death_item (
+    id          TEXT PRIMARY KEY NOT NULL,
+    kind        TEXT NOT NULL,
+    english     TEXT NOT NULL,
+    turkish     TEXT,
+    source_word TEXT,
+    source_url  TEXT,
+    source      TEXT NOT NULL,
+    fetched_at  INTEGER NOT NULL
+  );
+  CREATE UNIQUE INDEX death_item_english_idx ON death_item (kind, english);
+  CREATE INDEX death_item_kind_idx ON death_item (kind, fetched_at);
+
+  CREATE TABLE used_words (
+    word    TEXT PRIMARY KEY NOT NULL,
+    used_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE death_seen (
+    item_id TEXT PRIMARY KEY NOT NULL,
+    seen_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE death_run (
+    id            TEXT PRIMARY KEY NOT NULL,
+    mistakes      INTEGER NOT NULL,
+    cleared       INTEGER NOT NULL,
+    best_cleared  INTEGER NOT NULL,
+    phase         TEXT NOT NULL,
+    kind          TEXT NOT NULL,
+    item_id       TEXT,
+    answer        TEXT,
+    grade_json    TEXT,
+    last_item_id  TEXT
+  );
+  `,
 ];
 
 export async function migrate(db: SQLiteDatabase): Promise<void> {

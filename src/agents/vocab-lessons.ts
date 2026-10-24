@@ -4,6 +4,7 @@ import { budgetOpen, centsForTokens } from '../db/repo/budget';
 import {
   claimCorrection,
   countOpenLessons,
+  countStoredLessons,
   insertLessons,
   lemmasToAvoid,
   LESSON_STOCK,
@@ -29,11 +30,25 @@ import { isOnline, isUnmetered } from './wifi';
 
 const AGENT = 'vocab';
 const COOL_ERR_MS = 10 * 60 * 1000;
+/** Once the unfinished pile is already full, the daily Wi-Fi pass adds this many. */
+const WIFI_DAILY_ADD = 4;
+/** Settings asks for a few more than the automatic daily pass. */
+const WIFI_FORCE_ADD = 5;
+/** One model call returns at most this many lessons. */
+const WIFI_ASK_BATCH = 10;
+const WIFI_ASK_ROUNDS = 3;
 
-export async function loadTutorBoard(db: Db): Promise<{ lessons: VocabLesson[]; ahead: number }> {
+export async function loadTutorBoard(
+  db: Db,
+): Promise<{ lessons: VocabLesson[]; ahead: number; remaining: number; stored: number }> {
   await ensureLessonStock(db);
-  const [open, reviewed] = await Promise.all([listOpenLessons(db), listReviewedLessons(db)]);
-  return { lessons: [...open, ...reviewed], ahead: open.length };
+  const [open, reviewed, remaining, stored] = await Promise.all([
+    listOpenLessons(db),
+    listReviewedLessons(db),
+    countOpenLessons(db),
+    countStoredLessons(db),
+  ]);
+  return { lessons: [...open, ...reviewed], ahead: remaining, remaining, stored };
 }
 
 /** Keeps at least twenty unfinished lessons on the phone, using the local bank. */
@@ -73,13 +88,14 @@ export async function prepareVocabLessons(db: Db, opts: { force?: boolean } = {}
   let billable = false;
   try {
     let rounds = 0;
-    while (rounds < 3) {
+    while (rounds < WIFI_ASK_ROUNDS) {
       open = await countOpenLessons(db);
       if (rounds > 0 && open >= LESSON_STOCK) break;
-      const grow = rounds === 0 && (opts.force || open >= LESSON_STOCK) ? (opts.force ? 5 : 4) : 0;
+      const grow =
+        rounds === 0 && (opts.force || open >= LESSON_STOCK) ? (opts.force ? WIFI_FORCE_ADD : WIFI_DAILY_ADD) : 0;
       const need = Math.max(LESSON_STOCK - open, grow);
       if (need <= 0) break;
-      const made = await askForLessons(db, Math.min(10, need));
+      const made = await askForLessons(db, Math.min(WIFI_ASK_BATCH, need));
       saved += await insertLessons(db, today, made.lessons, { stock: open + made.lessons.length });
       tokens += made.tokens;
       billable = billable || made.billable;

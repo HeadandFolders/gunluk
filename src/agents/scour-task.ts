@@ -3,7 +3,7 @@ import * as TaskManager from 'expo-task-manager';
 
 import { openDbOutsideReact } from '../db/client';
 import { getScourSchedule, isScourEnabled } from '../db/repo/scour';
-import { announceNewArticles, onWifi, SCOUR_TASK } from './schedule';
+import { onWifi, SCOUR_TASK } from './schedule';
 import { scourDoneSince, scourFeeds } from './scour';
 
 /**
@@ -25,8 +25,9 @@ TaskManager.defineTask(SCOUR_TASK, async () => {
 
     // On Wi-Fi the fetch itself runs. Asking first was leaving the search
     // unfinished: the tap started it, then the process died and reported failure.
-    const result = await scourFeeds(db);
-    if (result.added > 0) await announceNewArticles(result.added);
+    // The fetch posts its own notice after the Okuma count is committed.
+    // Announcing here as well stacked a second copy of the same number.
+    await scourFeeds(db);
 
     return BackgroundTask.BackgroundTaskResult.Success;
   } catch {

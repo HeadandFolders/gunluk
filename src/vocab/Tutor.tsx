@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { DeviceEventEmitter, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, DeviceEventEmitter, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Swipeable from 'react-native-gesture-handler/Swipeable';
 
 import { VOCAB_CHANGED } from '../agents/VocabWifiListener';
@@ -17,6 +17,7 @@ import {
   type VocabLesson,
 } from '../db/repo/lessons';
 import { subscribeModel } from '../llm/runtime';
+import { lessonCountLabel } from './lesson-counts';
 import { Card } from '../ui/components';
 import { colors, radius, space, type } from '../ui/theme';
 
@@ -31,6 +32,8 @@ export function VocabTutor() {
   const db = useDb();
   const [lessons, setLessons] = useState<VocabLesson[] | null>(null);
   const [ahead, setAhead] = useState(0);
+  const [remaining, setRemaining] = useState(0);
+  const [stored, setStored] = useState(0);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [draftState, setDraftState] = useState<{ id: string | null; text: string }>({ id: null, text: '' });
   const [busy, setBusy] = useState(false);
@@ -39,6 +42,8 @@ export function VocabTutor() {
     const board = await loadTutorBoard(db);
     setLessons(board.lessons);
     setAhead(board.ahead);
+    setRemaining(board.remaining);
+    setStored(board.stored);
   }, [db]);
 
   useFocusEffect(
@@ -136,10 +141,13 @@ export function VocabTutor() {
     try {
       await requeueCorrection(db, id);
       await reload();
+      await drainVocabCorrections(db);
+      await reload();
+    } catch {
+      // The answer stays queued. The button becomes tappable again below.
     } finally {
       setBusy(false);
     }
-    void drainVocabCorrections(db).then(() => reload()).catch(() => undefined);
   }
 
   async function master(id: string) {
@@ -150,16 +158,14 @@ export function VocabTutor() {
 
   if (lessons === null) return null;
 
-  const remaining = open.length;
+  const countLabel = lessonCountLabel(remaining, stored);
   const reviewed = lessons.filter((lesson) => lesson.status === 'answered' || lesson.status === 'mastered');
 
   return (
     <View style={styles.wrap}>
       <View style={styles.headingRow}>
         <Text style={type.label}>GÜNÜN KELİMESİ</Text>
-        {lessons.length > 0 ? (
-          <Text style={type.caption}>{remaining === 0 ? 'Bugün bitti' : `${remaining} kelime kaldı`}</Text>
-        ) : null}
+        {countLabel ? <Text style={type.caption}>{countLabel}</Text> : null}
       </View>
 
       {shown ? (
@@ -339,12 +345,19 @@ function CorrectionNote({
   if (lesson.correctionStatus === 'pending' || lesson.correctionStatus === 'processing') {
     return (
       <View style={styles.note}>
-        <Ionicons name="time-outline" size={16} color={colors.muted} />
-        <Text style={[type.caption, styles.noteText]}>
-          Cevabın duruyor. İnternet ya da model hazır olunca düzeltilecek.
-        </Text>
-        <Pressable onPress={onRetry} disabled={busy} style={styles.textButton}>
-          <Text style={styles.textButtonLabel}>Tekrar gönder</Text>
+        <View style={styles.sending}>
+          <ActivityIndicator size="small" color={colors.accent} />
+          <Text style={type.caption}>Gönderiliyor…</Text>
+        </View>
+        <Pressable
+          onPress={onRetry}
+          disabled={busy}
+          style={[styles.textButton, styles.retryButton, busy && styles.retryButtonBusy]}
+        >
+          {busy ? <ActivityIndicator size="small" color={colors.accent} /> : null}
+          <Text style={[styles.textButtonLabel, busy && styles.retryLabelBusy]}>
+            {busy ? 'Gönderiliyor…' : 'Tekrar gönder'}
+          </Text>
         </Pressable>
       </View>
     );
@@ -460,10 +473,10 @@ const styles = StyleSheet.create({
   },
   note: {
     marginTop: space.md,
-    flexDirection: 'row',
     gap: space.sm,
     alignItems: 'flex-start',
   },
+  sending: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   noteText: { flex: 1 },
   feedback: { marginTop: space.lg },
   badge: {
@@ -481,7 +494,10 @@ const styles = StyleSheet.create({
   corrected: { marginTop: space.sm, fontWeight: '600' },
   block: { marginTop: space.md },
   textButton: { marginTop: space.md, alignSelf: 'flex-start' },
+  retryButton: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  retryButtonBusy: { opacity: 0.7 },
   textButtonLabel: { color: colors.accent, fontSize: 15, fontWeight: '600' },
+  retryLabelBusy: { color: colors.muted },
   offline: { marginTop: space.sm },
   review: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.md },
   chip: {

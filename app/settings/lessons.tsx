@@ -1,11 +1,13 @@
 import { Stack, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ScrollView, StyleSheet, Text } from 'react-native';
+import { DeviceEventEmitter, ScrollView, StyleSheet, Text } from 'react-native';
 
+import { VOCAB_CHANGED } from '../../src/agents/VocabWifiListener';
 import { ensureLessonStock, prepareVocabLessons } from '../../src/agents/vocab-lessons';
 import { useDb } from '../../src/db/client';
 import { listLessons, type VocabLesson } from '../../src/db/repo/lessons';
 import { LlmError } from '../../src/llm/types';
+import { lessonCountLabel, OPEN_LESSON_STATUSES } from '../../src/vocab/lesson-counts';
 import { Button, Card, EmptyState } from '../../src/ui/components';
 import { space, type } from '../../src/ui/theme';
 
@@ -40,6 +42,7 @@ export default function LessonsScreen() {
     try {
       const saved = await prepareVocabLessons(db, { force: true });
       await reload();
+      DeviceEventEmitter.emit(VOCAB_CHANGED);
       setMessage(saved > 0 ? `${saved} yeni kelime eklendi.` : 'Yeni kelime çıkmadı.');
     } catch (err) {
       await reload();
@@ -49,7 +52,8 @@ export default function LessonsScreen() {
     }
   }
 
-  const waiting = rows.filter((row) => row.status === 'new' || row.status === 'in_progress').length;
+  const open = new Set<string>(OPEN_LESSON_STATUSES);
+  const waiting = rows.filter((row) => open.has(row.status)).length;
 
   return (
     <ScrollView contentContainerStyle={styles.content}>
@@ -66,7 +70,7 @@ export default function LessonsScreen() {
         }}
       />
       {message ? <Text style={[type.caption, styles.note]}>{message}</Text> : null}
-      <Text style={type.caption}>{waiting} kelime hazır · {rows.length} kayıt</Text>
+      <Text style={type.caption}>{lessonCountLabel(waiting, rows.length)}</Text>
 
       {rows.length === 0 ? (
         <EmptyState

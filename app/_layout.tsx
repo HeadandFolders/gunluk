@@ -1,11 +1,14 @@
+import { useFonts } from 'expo-font';
 import * as Notifications from 'expo-notifications';
 import { Stack, router } from 'expo-router';
 import { SQLiteProvider, type SQLiteDatabase } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
-import { Suspense, useEffect } from 'react';
-import { ActivityIndicator, DeviceEventEmitter, StyleSheet, View } from 'react-native';
+import { Suspense, useEffect, useState } from 'react';
+import { ActivityIndicator, DeviceEventEmitter, StatusBar as NativeStatusBar, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { subscribeUnmetered } from '../src/agents/wifi';
 
 import '../src/agents/scour-task';
 import { suggestSharedReads } from '../src/agents/share-reads';
@@ -43,6 +46,22 @@ async function initDb(db: SQLiteDatabase) {
   } catch {
     // Corpus articles are already committed.
   }
+}
+
+/** The system clock and battery. Green on Wi-Fi; transparent otherwise. */
+function ConnectionStatusBar() {
+  const [onWifi, setOnWifi] = useState(false);
+  const insets = useSafeAreaInsets();
+  useEffect(() => subscribeUnmetered(setOnWifi), []);
+  const backgroundColor = onWifi ? colors.mint : 'transparent';
+
+  return (
+    <>
+      <StatusBar style="dark" />
+      <NativeStatusBar backgroundColor={backgroundColor} barStyle="dark-content" />
+      <View pointerEvents="none" style={[styles.statusScrim, { height: insets.top, backgroundColor }]} />
+    </>
+  );
 }
 
 function Loading() {
@@ -92,21 +111,33 @@ function ShareListener() {
 }
 
 export default function RootLayout() {
+  const [fontsLoaded] = useFonts({
+    PressStart2P: require('../assets/fonts/PressStart2P-Regular.ttf'),
+  });
+
   useEffect(() => {
     void startLocalModel().catch(() => {
       // The model status already records the failure for the banner and retry.
     });
   }, []);
 
+  if (!fontsLoaded) {
+    return (
+      <View style={styles.loading}>
+        <ActivityIndicator color={colors.accent} />
+      </View>
+    );
+  }
+
   return (
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>
+        <ConnectionStatusBar />
         <Suspense fallback={<Loading />}>
           <SQLiteProvider databaseName={DATABASE_NAME} onInit={initDb} useSuspense>
             <ShareListener />
             <ScourListener />
             <VocabWifiListener />
-            <StatusBar style="dark" />
             <Stack
               screenOptions={{
                 headerStyle: { backgroundColor: colors.bg },
@@ -139,6 +170,7 @@ export default function RootLayout() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  statusScrim: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 100 },
   loading: {
     flex: 1,
     alignItems: 'center',

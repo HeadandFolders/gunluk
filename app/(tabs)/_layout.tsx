@@ -19,6 +19,14 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="index"
         options={{
+          title: 'Oyun',
+          tabBarIcon: ({ color, size }) => <Ionicons name="game-controller-outline" size={size} color={color} />,
+          headerShown: false,
+        }}
+      />
+      <Tabs.Screen
+        name="today"
+        options={{
           title: 'Bugün',
           tabBarIcon: ({ color, size }) => <Ionicons name="sunny-outline" size={size} color={color} />,
         }}
@@ -43,6 +51,14 @@ export default function TabsLayout() {
           title: 'Kelimeler',
           tabBarLabel: 'Kelime',
           tabBarIcon: ({ color, size }) => <Ionicons name="school-outline" size={size} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="deathmode"
+        options={{
+          title: 'Deathmode',
+          tabBarLabel: 'Deathmode',
+          tabBarIcon: ({ color, size }) => <Ionicons name="skull-outline" size={size} color={color} />,
         }}
       />
       <Tabs.Screen

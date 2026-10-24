@@ -2,12 +2,14 @@ import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { useDb } from '../../src/db/client';
 import { listEntries } from '../../src/db/repo/entries';
 import { syncInstalledModels, type InstalledModel } from '../../src/db/repo/models';
 import { DEFAULT_LLM_MODEL } from '../../src/db/repo/settings';
+import { isGameSoundOn, setGameSoundOn } from '../../src/game/score';
+import { setGameSoundEnabled } from '../../src/game/sounds';
 import { useModelStatus } from '../../src/llm/ModelBanner';
 import { SectionLabel } from '../../src/ui/components';
 import { colors, radius, space, type } from '../../src/ui/theme';
@@ -53,15 +55,18 @@ export default function SettingsScreen() {
   const router = useRouter();
   const [count, setCount] = useState(0);
   const [models, setModels] = useState<InstalledModel[]>([]);
+  const [soundOn, setSoundOn] = useState(true);
   const model = useModelStatus();
 
   useFocusEffect(
     useCallback(() => {
       let active = true;
       (async () => {
-        const rows = await listEntries(db, 10000);
+        const [rows, sound] = await Promise.all([listEntries(db, 10000), isGameSoundOn(db)]);
         if (!active) return;
         setCount(rows.length);
+        setSoundOn(sound);
+        setGameSoundEnabled(sound);
         try {
           const installed = await syncInstalledModels(db);
           if (active) setModels(installed);
@@ -75,8 +80,28 @@ export default function SettingsScreen() {
     }, [db]),
   );
 
+  async function toggleSound(next: boolean) {
+    setSoundOn(next);
+    setGameSoundEnabled(next);
+    await setGameSoundOn(db, next);
+  }
+
   return (
     <ScrollView contentContainerStyle={styles.content}>
+      <SectionLabel>Oyun</SectionLabel>
+      <View style={styles.group}>
+        <View style={styles.row}>
+          <Ionicons name="volume-high-outline" size={20} color={colors.accent} />
+          <View style={styles.rowText}>
+            <Text style={type.body}>Klavye sesi</Text>
+            <Text style={type.caption} numberOfLines={1}>
+              Guess the Word tıklama sesleri
+            </Text>
+          </View>
+          <Switch value={soundOn} onValueChange={(v) => void toggleSound(v)} />
+        </View>
+      </View>
+
       <SectionLabel>Düzeltme</SectionLabel>
       <View style={styles.group}>
         <Row

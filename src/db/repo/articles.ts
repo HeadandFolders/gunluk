@@ -24,6 +24,53 @@ export interface ArticleListItem {
   readState: ReadState;
   liked: boolean;
   preview: string | null;
+  batchId: number | null;
+  /** Set only when this article belongs to the newest visible fetch. */
+  fresh: boolean;
+}
+
+/** What Okuma actually shows. English, dismissed, and uninterested rows do not count. */
+export function visibleInFeed() {
+  return and(
+    notInArray(article.readState, ['dismissed', 'uninterested']),
+    or(isNull(article.lang), ne(article.lang, 'en')),
+  );
+}
+
+/** Newest fetch that still has a visible article. Null until the first such fetch. */
+export async function latestVisibleBatch(db: Db): Promise<number | null> {
+  const rows = await db
+    .select({ batchId: article.batchId })
+    .from(article)
+    .where(and(visibleInFeed(), sql`${article.batchId} IS NOT NULL`))
+    .orderBy(desc(article.batchId))
+    .limit(1);
+  return rows[0]?.batchId ?? null;
+}
+
+/** Ids from this batch that the current Okuma list actually returns. */
+export async function shownBatchIds(db: Db, batchId: number): Promise<string[]> {
+  const listed = await listArticles(db);
+  return [...new Set(listed.filter((row) => row.batchId === batchId).map((row) => row.id))];
+}
+
+/**
+ * Leaves the highlight on the previous batch when `visibleIds` is empty.
+ * Otherwise only those rows keep this batch id.
+ */
+export async function retainShownBatch(
+  db: Db,
+  batchId: number,
+  visibleIds: readonly string[],
+): Promise<void> {
+  if (!visibleIds.length) {
+    await db.update(article).set({ batchId: null }).where(eq(article.batchId, batchId));
+    return;
+  }
+  await db
+    .update(article)
+    .set({ batchId: null })
+    .where(and(eq(article.batchId, batchId), notInArray(article.id, [...visibleIds])));
 }
 
 export interface Topic {
@@ -54,9 +101,8 @@ export async function listArticles(
   pinLead = false,
 ): Promise<ArticleListItem[]> {
   const conditions = [
-    notInArray(article.readState, ['dismissed', 'uninterested']),
-    // Pure English is marked during the Wi-Fi feed pass. Null still shows until then.
-    or(isNull(article.lang), ne(article.lang, 'en')),
+    // Same rule as a new-article notice: hidden English and swiped-away rows do not count.
+    visibleInFeed(),
   ];
   if (filter.topic) conditions.push(eq(article.topic, filter.topic));
   if (filter.saved) conditions.push(eq(article.readState, 'saved'));
@@ -124,9 +170,10 @@ export async function listArticles(
     filter.topic || filter.saved
       ? [...threads, ...rest]
       : [...threads, ...books, ...fresh, ...promoteMatches(rest, await suggestionQueries(db))];
-  if (!lead.length) return ordered;
-
-  return [...lead.map(toListItem), ...ordered];
+  const latest = await latestVisibleBatch(db);
+  const listed = lead.length ? [...lead.map(toListItem), ...ordered] : ordered;
+  if (latest == null) return listed;
+  return listed.map((row) => (row.batchId === latest ? { ...row, fresh: true } : row));
 }
 
 function selectArticles(db: Db) {
@@ -142,6 +189,7 @@ function selectArticles(db: Db) {
       readState: article.readState,
       liked: article.liked,
       publishedAt: article.publishedAt,
+      batchId: article.batchId,
       // The publication's standfirst. Null when the piece opens with newsletter
       // boilerplate, in which case the feed shows the title alone.
       preview: article.summary,
@@ -161,6 +209,7 @@ function toListItem(row: {
   readState: ReadState;
   liked: boolean;
   preview: string | null;
+  batchId: number | null;
 }): ArticleListItem {
   return {
     id: row.id,
@@ -173,6 +222,8 @@ function toListItem(row: {
     readState: row.readState,
     liked: row.liked,
     preview: row.preview ? restorePlainText(row.preview) : null,
+    batchId: row.batchId,
+    fresh: false,
   };
 }
 

@@ -3,18 +3,14 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { useDb } from '../db/client';
 import { saveGloss } from '../db/repo/vocab';
-import { LlmError } from '../llm/types';
 import { colors, radius, space, type } from '../ui/theme';
 import { lookupGloss } from './gloss';
 import { glossKey } from './translate';
 import {
-  cachedPhrase,
   deviceTranslate,
-  glossLine,
   loadReading,
   storedGloss,
   storedSentence,
-  translatePhrase,
   type ReadingPack,
 } from '../translate/reading';
 
@@ -26,7 +22,6 @@ interface Token {
 type Pop = {
   mode: 'word' | 'sentence';
   index: number;
-  anchor: number;
   start: number;
   end: number;
   text: string;
@@ -57,12 +52,7 @@ function sentenceText(tokens: Token[], start: number, end: number): string {
     .trim();
 }
 
-function shortError(err: unknown): string {
-  const text = err instanceof LlmError ? err.message : 'Çeviri alınamadı';
-  return text.length > 120 ? `${text.slice(0, 117)}…` : text;
-}
-
-/** Tap a word for its stored gloss. Hold a span for the sentence or a phrase. */
+/** Tap a word for its gloss. Hold a word for that sentence’s translation. */
 export function GlossText({ text, textStyle }: { text: string; textStyle?: object }) {
   const db = useDb();
   const tokens = useMemo(() => tokenize(text), [text]);
@@ -116,7 +106,6 @@ export function GlossText({ text, textStyle }: { text: string; textStyle?: objec
     setPop({
       mode: 'word',
       index,
-      anchor: index,
       start: bounds.start,
       end: bounds.end,
       text: sentenceText(tokens, bounds.start, bounds.end),
@@ -158,63 +147,34 @@ export function GlossText({ text, textStyle }: { text: string; textStyle?: objec
 
   function onHold(index: number) {
     const bounds = sentenceBounds(tokens, index);
-    const full = sentenceText(tokens, bounds.start, bounds.end);
-    const sameSentence =
-      pop != null &&
-      sentenceBounds(tokens, pop.anchor).start === bounds.start &&
-      sentenceBounds(tokens, pop.anchor).end === bounds.end;
-    const anchor = sameSentence ? pop.anchor : index;
-    let start = bounds.start;
-    let end = bounds.end;
-    if (sameSentence && anchor !== index) {
-      start = Math.min(anchor, index);
-      end = Math.max(anchor, index);
-    }
-    const selected = sentenceText(tokens, start, end);
-    const isFull = selected === full;
-    setPop({ mode: 'sentence', index, anchor, start, end, text: selected });
-
-    const readyNow = packRef.current;
-    const sentenceNow = readyNow ? storedSentence(readyNow, full) : null;
-    if (isFull && sentenceNow?.translation) {
-      setLines((prev) => ({ ...prev, [selected]: sentenceNow.translation as string }));
+    const selected = sentenceText(tokens, bounds.start, bounds.end);
+    if (pop?.mode === 'sentence' && pop.text === selected) {
+      setPop(null);
       return;
     }
-    const surfaces = tokens
-      .slice(start, end + 1)
-      .map((tok) => tok.word)
-      .filter((word): word is string => Boolean(word));
-    const glossesNow = glossLine(sentenceNow, surfaces);
-    if (glossesNow) setLines((prev) => ({ ...prev, [selected]: glossesNow }));
+    setPop({ mode: 'sentence', index, start: bounds.start, end: bounds.end, text: selected });
+
+    const storedNow = packRef.current ? storedSentence(packRef.current, selected)?.translation : null;
+    if (storedNow) {
+      setLines((prev) => ({ ...prev, [selected]: storedNow }));
+      return;
+    }
 
     const key = `sent:${selected}`;
     setBusy(key);
     setProblem((cur) => (cur?.key === key ? null : cur));
     void (async () => {
       const ready = await readingPack();
-      const sentence = storedSentence(ready, full);
-      if (isFull && sentence?.translation) {
-        setLines((prev) => ({ ...prev, [selected]: sentence.translation as string }));
+      const stored = storedSentence(ready, selected)?.translation;
+      if (stored) {
+        setLines((prev) => ({ ...prev, [selected]: stored }));
         setBusy((cur) => (cur === key ? null : cur));
         return;
       }
-      const shown = glossesNow || glossLine(sentence, surfaces);
-      if (shown) setLines((prev) => ({ ...prev, [selected]: prev[selected] && prev[selected] !== shown ? prev[selected] : shown }));
-      if (!shown) {
-        const device = await deviceTranslate(selected);
-        if (device) {
-          setLines((prev) => (prev[selected] ? prev : { ...prev, [selected]: device }));
-        }
-      }
-      try {
-        const known = await cachedPhrase(db, selected);
-        const translation = known ?? (await translatePhrase(db, selected));
-        setLines((prev) => ({ ...prev, [selected]: translation }));
-        setBusy((cur) => (cur === key ? null : cur));
-      } catch (err) {
-        if (!shown) setProblem({ key, message: shortError(err) });
-        setBusy((cur) => (cur === key ? null : cur));
-      }
+      const device = await deviceTranslate(selected);
+      if (device) setLines((prev) => ({ ...prev, [selected]: device }));
+      else setProblem({ key, message: 'Kayıtlı çeviri yok.' });
+      setBusy((cur) => (cur === key ? null : cur));
     })();
   }
 

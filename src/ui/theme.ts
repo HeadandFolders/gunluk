@@ -7,6 +7,15 @@ export const colors = {
   border: '#E8DFD2',
   accent: '#C1440E',
   accentSoft: '#FBEAE3',
+  /** Tab bar while the phone is on Wi-Fi. Also the newest Okuma batch. */
+  mint: '#98F5C4',
+  /**
+   * Newest-batch cards. #1F1B16 on #98F5C4 is about 13.8:1.
+   * The muted brown (#8A7F72) is only about 3:1 on this green, so those
+   * cards use the normal text color for the source line and preview.
+   */
+  fresh: '#98F5C4',
+  freshBorder: '#0E7A45',
   success: '#2E7D4F',
   danger: '#B3261E',
 };

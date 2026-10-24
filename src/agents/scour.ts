@@ -1,11 +1,13 @@
 import { XMLParser } from 'fast-xml-parser';
-import { and, eq, isNull, ne, notInArray, or } from 'drizzle-orm';
+import { and, eq, inArray, isNull, ne, notInArray, or } from 'drizzle-orm';
+import type { SQLiteDatabase } from 'expo-sqlite';
 
 import type { Db } from '../db/client';
+import { listArticles, retainShownBatch, shownBatchIds } from '../db/repo/articles';
 import { latestAgentRun, recordAgentRun } from '../db/repo/agents';
 import { getSetting, setSetting } from '../db/repo/settings';
 import { article, excerpt, source } from '../db/schema';
-import { brokenScore, feedItems, flatten, toEntry, type FeedEntry } from '../corpus/extract';
+import { brokenScore, classifyFeedItem, feedItems, flatten, type FeedEntry } from '../corpus/extract';
 import { decodeDocument } from '../lib/charset';
 import { newId } from '../lib/id';
 import { isoDate } from '../lib/turkish';
@@ -14,7 +16,15 @@ import { discoverFeeds } from './discover';
 import { isUnmetered } from './wifi';
 import { prepareReadingFeed } from './prepare-feed';
 import { pretranslatePending } from '../translate/pretranslate';
+import { announceNewArticles } from './schedule';
 import { SHARED_READS_SOURCE } from './share-reads';
+import {
+  FETCH_LOCK_MS,
+  createFetchGate,
+  formatFeedTally,
+  reconcileNewArticles,
+  type InsertedArticle,
+} from './new-articles';
 
 const AGENT = 'scour';
 
@@ -36,8 +46,13 @@ const parser = new XMLParser({
 
 export interface ScourResult {
   sources: number;
+  /** New articles that survived the skim and are in the Okuma list. */
   added: number;
   failed: number;
+  /** Another fetch holds the lock. This pass did not write or notify. */
+  busy?: boolean;
+  /** The new-articles notice was posted for `added`. */
+  announced?: boolean;
 }
 
 /**
@@ -48,23 +63,60 @@ export interface ScourResult {
  * tap. Articles already present are left alone, so read state, likes and topic
  * weights survive.
  */
+const fetchGate = createFetchGate();
+const SCOUR_LOCK = 'scour_lock';
+
 export async function scourFeeds(db: Db, signal?: AbortSignal): Promise<ScourResult> {
-  if (!signal && inflight) return inflight;
-  const run = scourFeedsNow(db, signal);
-  if (signal) return run;
-  inflight = run;
-  void run.finally(() => {
-    if (inflight === run) inflight = null;
-  });
-  return run;
+  if (signal) return runScour(db, signal);
+  return fetchGate.join(() => runScour(db));
 }
 
-let inflight: Promise<ScourResult> | null = null;
+async function runScour(db: Db, signal?: AbortSignal): Promise<ScourResult> {
+  const token = String(Date.now());
+  if (!(await acquireFetchLock(db, token))) {
+    return { sources: 0, added: 0, failed: 0, busy: true };
+  }
+  try {
+    return await scourFeedsNow(db, signal);
+  } finally {
+    await releaseFetchLock(db, token).catch(() => undefined);
+  }
+}
+
+function sqliteOf(db: Db): SQLiteDatabase {
+  const client = (db as Db & { $client?: SQLiteDatabase }).$client;
+  if (!client) throw new Error('SQLite client missing');
+  return client;
+}
+
+/** One writer across the foreground app and the headless background task. */
+async function acquireFetchLock(db: Db, token: string): Promise<boolean> {
+  const stale = Number(token) - FETCH_LOCK_MS;
+  const result = await sqliteOf(db).runAsync(
+    `INSERT INTO setting (key, value) VALUES (?, ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value
+     WHERE CAST(setting.value AS INTEGER) < ?`,
+    [SCOUR_LOCK, token, stale],
+  );
+  return result.changes > 0;
+}
+
+async function releaseFetchLock(db: Db, token: string): Promise<void> {
+  await sqliteOf(db).runAsync(`UPDATE setting SET value = '0' WHERE key = ? AND value = ?`, [
+    SCOUR_LOCK,
+    token,
+  ]);
+}
 
 async function scourFeedsNow(db: Db, signal?: AbortSignal): Promise<ScourResult> {
   const startedAt = Date.now();
+  const batchId = Date.now();
+  let fetched = 0;
+  let duplicates = 0;
+  let droppedBySkim = 0;
+  const inserted: InsertedArticle[] = [];
   try {
-    await ensureBookPosts(db);
+    await ensureBookPosts(db, batchId, inserted);
   } catch {
     // Book posts record their own failure. They must not cancel the shelf fetch.
   }
@@ -81,33 +133,36 @@ async function scourFeedsNow(db: Db, signal?: AbortSignal): Promise<ScourResult>
     (row) => !isSocialSource(row.id),
   );
 
-  let added = 0;
   let failed = 0;
 
   for (let i = 0; i < sources.length; i += CONCURRENCY) {
     signal?.throwIfAborted();
     const batch = sources.slice(i, i + CONCURRENCY);
-    const fetched = await Promise.all(
+    const reports = await Promise.all(
       batch.map((row) =>
-        fetchFeed(row.feedUrl, signal)
-          .then((entries) => ({ row, entries }))
-          .catch(() => ({ row, entries: null })),
+        readFeed(row.feedUrl, signal)
+          .then((report) => ({ row, report }))
+          .catch(() => ({ row, report: null })),
       ),
     );
 
-    for (const { row, entries } of fetched) {
-      if (!entries) {
+    for (const { row, report } of reports) {
+      if (!report) {
         failed++;
         continue;
       }
+      fetched += report.fetched;
+      droppedBySkim += report.droppedBySkim;
       let room = MAX_PER_SOURCE;
-      for (const entry of entries) {
+      for (const entry of report.entries) {
         const topic = topicBySource.get(row.id);
-        const stored = await storeEntry(db, row.id, entry, room > 0, topic ? { topic } : undefined);
-        if (stored === 'added') {
-          added++;
-          room--;
-        }
+        const stored = await storeEntry(db, row.id, entry, room > 0, {
+          batchId,
+          sink: inserted,
+          ...(topic ? { topic } : {}),
+        });
+        if (stored.status === 'added') room--;
+        else if (stored.status === 'duplicate') duplicates++;
       }
     }
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -118,6 +173,18 @@ async function scourFeedsNow(db: Db, signal?: AbortSignal): Promise<ScourResult>
   } catch {
     // Language classification can wait for the next Wi-Fi pass.
   }
+
+  // The list is read only after classification has committed. Rows Okuma does
+  // not return — English, swiped away, or outside the list — are not announced.
+  const decision = await decideNewArticles(db, batchId, {
+    fetched,
+    duplicates,
+    droppedBySkim,
+    inserted,
+  });
+  await retainShownBatch(db, batchId, decision.visibleIds);
+  console.log(`[scour] ${formatFeedTally(decision.tally)}`);
+
   try {
     await pretranslatePending(db);
   } catch {
@@ -129,11 +196,67 @@ async function scourFeedsNow(db: Db, signal?: AbortSignal): Promise<ScourResult>
     startedAt,
     status: failed === sources.length && sources.length > 0 ? 'error' : 'ok',
     itemsIn: sources.length,
-    itemsOut: added,
+    itemsOut: decision.tally.notified,
     errorText: failed ? `${failed} kaynak okunamadı.` : null,
   });
 
-  return { sources: sources.length, added, failed };
+  let announced = false;
+  if (decision.notice) {
+    await announceNewArticles(decision.tally.notified);
+    announced = true;
+  }
+
+  return {
+    sources: sources.length,
+    added: decision.tally.notified,
+    failed,
+    announced,
+  };
+}
+
+async function decideNewArticles(
+  db: Db,
+  batchId: number,
+  counts: { fetched: number; duplicates: number; droppedBySkim: number; inserted: InsertedArticle[] },
+) {
+  const readShown = async () => {
+    const listed = await listArticles(db);
+    const ids = [...new Set(listed.filter((row) => row.batchId === batchId).map((row) => row.id))];
+    const skimmed = await idsWithExcerpt(db, ids);
+    const inserted = counts.inserted.map((row) => ({
+      ...row,
+      skimmed: row.skimmed && skimmed.has(row.id),
+    }));
+    const shown = new Set(ids);
+    const seen = new Set<string>();
+    const visibleIds: string[] = [];
+    for (const row of inserted) {
+      if (!row.url || seen.has(row.url)) continue;
+      seen.add(row.url);
+      if (row.skimmed && shown.has(row.id)) visibleIds.push(row.id);
+    }
+    return {
+      ...reconcileNewArticles({ ...counts, inserted, shownIds: ids }),
+      visibleIds,
+    };
+  };
+  const first = await readShown();
+  const second = await readShown();
+  if (second.tally.notified !== first.tally.notified) {
+    console.error(
+      `[scour] assertion failed: notified ${first.tally.notified} != Okuma ${second.tally.notified}`,
+    );
+  }
+  return second;
+}
+
+async function idsWithExcerpt(db: Db, ids: string[]): Promise<Set<string>> {
+  if (!ids.length) return new Set();
+  const rows = await db
+    .select({ articleId: excerpt.articleId })
+    .from(excerpt)
+    .where(inArray(excerpt.articleId, ids));
+  return new Set(rows.map((row) => row.articleId));
 }
 
 /** Fetches a URL and checks that it is an RSS or Atom feed with at least one item. */
@@ -179,7 +302,13 @@ export async function scourDoneSince(db: Db, since: number): Promise<boolean> {
   return (run.endedAt ?? run.startedAt) >= since;
 }
 
-async function fetchFeed(url: string, signal?: AbortSignal): Promise<FeedEntry[]> {
+interface FeedReport {
+  fetched: number;
+  droppedBySkim: number;
+  entries: FeedEntry[];
+}
+
+async function readFeed(url: string, signal?: AbortSignal): Promise<FeedReport> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   const onAbort = () => controller.abort();
@@ -192,13 +321,22 @@ async function fetchFeed(url: string, signal?: AbortSignal): Promise<FeedEntry[]
     });
     if (!res.ok) throw new Error(`feed ${res.status}`);
     const xml = await readBody(res);
-    return feedItems(parser.parse(xml))
-      .map(toEntry)
-      .filter((entry): entry is FeedEntry => entry !== null);
+    const report: FeedReport = { fetched: 0, droppedBySkim: 0, entries: [] };
+    for (const item of feedItems(parser.parse(xml))) {
+      report.fetched++;
+      const classified = classifyFeedItem(item);
+      if (classified.fate === 'skim') report.droppedBySkim++;
+      if (classified.entry) report.entries.push(classified.entry);
+    }
+    return report;
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener('abort', onAbort);
   }
+}
+
+async function fetchFeed(url: string, signal?: AbortSignal): Promise<FeedEntry[]> {
+  return (await readFeed(url, signal)).entries;
 }
 
 /** Turkish posts from a feed. Empty when every item was too short or English. */
@@ -215,13 +353,15 @@ async function readBody(res: Response): Promise<string> {
  * A healthy existing row is left alone, so read state and likes survive.
  * Returns whether this call used one of the source's new-article slots.
  */
+type StoredEntry = { status: 'added'; id: string } | { status: 'duplicate' } | { status: 'kept' };
+
 async function storeEntry(
   db: Db,
   sourceId: string,
   entry: FeedEntry,
   allowInsert: boolean,
-  opts?: { lead?: boolean; topic?: string },
-): Promise<'added' | 'kept'> {
+  opts?: { lead?: boolean; topic?: string; batchId?: number; sink?: InsertedArticle[] },
+): Promise<StoredEntry> {
   const existing = await db
     .select({ id: article.id, title: article.title, rawText: article.rawText, summary: article.summary })
     .from(article)
@@ -232,9 +372,9 @@ async function storeEntry(
     const saved = brokenScore(prior.title) + brokenScore(prior.rawText) + brokenScore(prior.summary);
     const fresh = brokenScore(entry.title) + brokenScore(entry.text) + brokenScore(entry.summary);
     if (saved > 0 && fresh < saved) await replaceArticleText(db, prior.id, entry);
-    return 'kept';
+    return { status: 'duplicate' };
   }
-  if (!allowInsert) return 'kept';
+  if (!allowInsert) return { status: 'kept' };
 
   // Inherit the topic of any earlier article from the same source.
   const topicRow = await db
@@ -245,42 +385,46 @@ async function storeEntry(
   const topic = opts?.topic ?? topicRow[0]?.topic ?? null;
 
   const id = newId();
+  const skimmed = entry.excerpts.length > 0;
   try {
-    await db.insert(article).values({
-      id,
-      sourceId,
-      url: entry.url,
-      title: entry.title,
-      author: entry.author,
-      publishedAt: entry.publishedAt,
-      fetchedAt: Date.now(),
-      rawText: entry.text,
-      summary: entry.summary,
-      lang: 'tr',
-      // Fresh pieces start level with the seeded ones; the topic weight and the
-      // publish date decide where they land in the feed.
-      relevanceScore: 0.75,
-      topic,
-      difficulty: entry.difficulty,
-      lead: opts?.lead ?? false,
+    await sqliteOf(db).withTransactionAsync(async () => {
+      await db.insert(article).values({
+        id,
+        sourceId,
+        url: entry.url,
+        title: entry.title,
+        author: entry.author,
+        publishedAt: entry.publishedAt,
+        fetchedAt: Date.now(),
+        rawText: entry.text,
+        summary: entry.summary,
+        lang: 'tr',
+        // Fresh pieces start level with the seeded ones; the topic weight and the
+        // publish date decide where they land in the feed.
+        relevanceScore: 0.75,
+        topic,
+        difficulty: entry.difficulty,
+        lead: opts?.lead ?? false,
+        batchId: opts?.batchId ?? null,
+      });
+      for (let i = 0; i < entry.excerpts.length; i++) {
+        const piece = entry.excerpts[i];
+        await db.insert(excerpt).values({
+          id: `${id}-${i}`,
+          articleId: id,
+          text: piece.text,
+          difficulty: piece.difficulty,
+          glossJson: JSON.stringify({ hard: piece.hard }),
+        });
+      }
     });
   } catch (err) {
     if (!isUniqueConstraint(err)) throw err;
-    return 'kept';
+    return { status: 'duplicate' };
   }
 
-  for (let i = 0; i < entry.excerpts.length; i++) {
-    const e = entry.excerpts[i];
-    await db.insert(excerpt).values({
-      id: `${id}-${i}`,
-      articleId: id,
-      text: e.text,
-      difficulty: e.difficulty,
-      glossJson: JSON.stringify({ hard: e.hard }),
-    });
-  }
-
-  return 'added';
+  opts?.sink?.push({ id, url: entry.url, skimmed });
+  return { status: 'added', id };
 }
 
 function isUniqueConstraint(err: unknown): boolean {
@@ -331,9 +475,13 @@ let leading: Promise<BookPostResult> | null = null;
  * posts fell out of the ranked window and never loaded again. Success is now
  * "enough posts are stored", and a failed fetch is recorded instead of skipped.
  */
-export function ensureBookPosts(db: Db): Promise<BookPostResult> {
+export function ensureBookPosts(
+  db: Db,
+  batchId?: number,
+  sink?: InsertedArticle[],
+): Promise<BookPostResult> {
   if (leading) return leading;
-  leading = ensureBookPostsNow(db).finally(() => {
+  leading = ensureBookPostsNow(db, batchId, sink).finally(() => {
     leading = null;
   });
   return leading;
@@ -345,7 +493,11 @@ export async function latestBookPostError(db: Db): Promise<string | null> {
   return run.errorText;
 }
 
-async function ensureBookPostsNow(db: Db): Promise<BookPostResult> {
+async function ensureBookPostsNow(
+  db: Db,
+  batchId = Date.now(),
+  sink?: InsertedArticle[],
+): Promise<BookPostResult> {
   const startedAt = Date.now();
   const today = isoDate();
   const active: (typeof BOOK_FEEDS)[number][] = [];
@@ -408,8 +560,8 @@ async function ensureBookPostsNow(db: Db): Promise<BookPostResult> {
     let room = BOOK_EACH;
     for (const entry of entries) {
       if (room <= 0) break;
-      const stored = await storeEntry(db, feed.id, entry, true, { topic: 'literature' });
-      if (stored === 'added') {
+      const stored = await storeEntry(db, feed.id, entry, true, { topic: 'literature', batchId, sink });
+      if (stored.status === 'added') {
         added += 1;
         room -= 1;
       }
@@ -431,6 +583,22 @@ async function ensureBookPostsNow(db: Db): Promise<BookPostResult> {
   }
 
   if (!stillShort.length && !problems.length) await setSetting(db, BOOK_DAY_KEY, today);
+  if (!sink) {
+    // Same gate as the daily fetch: classify first, then keep this batch only
+    // on rows the Okuma list returns with a readable excerpt.
+    try {
+      await prepareReadingFeed(db);
+    } catch {
+      // Language classification can wait for the next Wi-Fi pass.
+    }
+    const shown = await shownBatchIds(db, batchId);
+    const skimmed = await idsWithExcerpt(db, shown);
+    await retainShownBatch(
+      db,
+      batchId,
+      shown.filter((id) => skimmed.has(id)),
+    );
+  }
   const error = stillShort.length
     ? problems.join(' ') || `${stillShort.join(', ')} için yeterli yazı yok.`
     : problems.join(' ') || null;
@@ -464,7 +632,7 @@ export async function fetchSourceFeeds(
   db: Db,
   sources: { id: string; topicId: string | null }[],
 ): Promise<number> {
-  let added = 0;
+  const batchId = Date.now();
   for (const item of sources) {
     const rows = await db.select().from(source).where(eq(source.id, item.id)).limit(1);
     const row = rows[0];
@@ -478,12 +646,21 @@ export async function fetchSourceFeeds(
     let room = MAX_PER_SOURCE;
     for (const entry of entries) {
       if (room <= 0) break;
-      const stored = await storeEntry(db, row.id, entry, true, item.topicId ? { topic: item.topicId } : undefined);
-      if (stored === 'added') {
-        added += 1;
-        room -= 1;
-      }
+      const stored = await storeEntry(db, row.id, entry, true, {
+        batchId,
+        ...(item.topicId ? { topic: item.topicId } : {}),
+      });
+      if (stored.status === 'added') room -= 1;
     }
   }
-  return added;
+  try {
+    await prepareReadingFeed(db);
+  } catch {
+    // Language classification can wait for the next Wi-Fi pass.
+  }
+  const shown = await shownBatchIds(db, batchId);
+  const skimmed = await idsWithExcerpt(db, shown);
+  const visible = shown.filter((id) => skimmed.has(id));
+  await retainShownBatch(db, batchId, visible);
+  return visible.length;
 }

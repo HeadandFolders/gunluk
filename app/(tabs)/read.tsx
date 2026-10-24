@@ -74,12 +74,13 @@ const ArticleRow = memo(function ArticleRow({
       style={({ pressed }) => [
         styles.row,
         threads && styles.rowThreads,
+        item.fresh && styles.rowFresh,
         item.readState === 'read' && styles.rowRead,
         pressed && { opacity: 0.7 },
       ]}
     >
       <View style={styles.rowHeader}>
-        <Text style={type.label} numberOfLines={1}>
+        <Text style={[type.label, item.fresh && styles.freshText]} numberOfLines={1}>
           {item.sourceTitle ?? ''}
           {topicLabel ? ` · ${topicLabel}` : ''}
         </Text>
@@ -98,7 +99,7 @@ const ArticleRow = memo(function ArticleRow({
         {item.title}
       </Text>
       {item.preview ? (
-        <Text style={[type.body, styles.preview]} numberOfLines={3}>
+        <Text style={[type.body, styles.preview, item.fresh && styles.freshText]} numberOfLines={3}>
           {item.preview}
         </Text>
       ) : null}
@@ -448,6 +449,12 @@ const styles = StyleSheet.create({
     marginBottom: space.sm,
   },
   rowThreads: { marginBottom: 0, borderWidth: 0, borderRadius: radius.sm },
+  rowFresh: {
+    backgroundColor: colors.fresh,
+    borderColor: colors.freshBorder,
+    borderWidth: 2,
+  },
+  freshText: { color: colors.text },
   rowRead: { opacity: 0.6 },
   rowHeader: {
     flexDirection: 'row',

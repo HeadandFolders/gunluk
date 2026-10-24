@@ -156,6 +156,11 @@ export const article = sqliteTable('article', {
   liked: integer('liked', { mode: 'boolean' }).notNull().default(false),
   /** Shown at the top of the next unfiltered Okuma list, then cleared. */
   lead: integer('lead', { mode: 'boolean' }).notNull().default(false),
+  /**
+   * Shared by every article a single fetch actually inserted.
+   * Null on the seeded corpus and on rows rewritten in place.
+   */
+  batchId: integer('batch_id'),
 });
 
 export const excerpt = sqliteTable('excerpt', {
@@ -330,6 +335,49 @@ export const phraseTranslation = sqliteTable('phrase_translation', {
   phrase: text('phrase').notNull(),
   translation: text('translation').notNull(),
   createdAt: integer('created_at').notNull(),
+});
+
+/** Deathmode prompt. Not an article. */
+export const deathItem = sqliteTable(
+  'death_item',
+  {
+    id: text('id').primaryKey(),
+    kind: text('kind', { enum: ['sentence', 'paragraph'] }).notNull(),
+    english: text('english').notNull(),
+    turkish: text('turkish'),
+    sourceWord: text('source_word'),
+    sourceUrl: text('source_url'),
+    source: text('source', { enum: ['reverso', 'generated'] }).notNull(),
+    fetchedAt: integer('fetched_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('death_item_english_idx').on(t.kind, t.english),
+    index('death_item_kind_idx').on(t.kind, t.fetchedAt),
+  ],
+);
+
+/** English words that already produced a stored Reverso sentence. */
+export const usedWord = sqliteTable('used_words', {
+  word: text('word').primaryKey(),
+  usedAt: integer('used_at').notNull(),
+});
+
+export const deathSeen = sqliteTable('death_seen', {
+  itemId: text('item_id').primaryKey(),
+  seenAt: integer('seen_at').notNull(),
+});
+
+export const deathRun = sqliteTable('death_run', {
+  id: text('id').primaryKey(),
+  mistakes: integer('mistakes').notNull(),
+  cleared: integer('cleared').notNull(),
+  bestCleared: integer('best_cleared').notNull(),
+  phase: text('phase', { enum: ['prompt', 'graded', 'over'] }).notNull(),
+  kind: text('kind', { enum: ['sentence', 'paragraph'] }).notNull(),
+  itemId: text('item_id'),
+  answer: text('answer'),
+  gradeJson: text('grade_json'),
+  lastItemId: text('last_item_id'),
 });
 
 export type Entry = typeof entry.$inferSelect;

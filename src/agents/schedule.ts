@@ -2,6 +2,7 @@ import * as BackgroundTask from 'expo-background-task';
 import * as Notifications from 'expo-notifications';
 import * as TaskManager from 'expo-task-manager';
 
+import { NEW_ARTICLES_ID, newArticlesNotice } from './new-articles';
 import { isUnmetered } from './wifi';
 
 /**
@@ -25,6 +26,12 @@ import { isUnmetered } from './wifi';
 export const SCOUR_TASK = 'gunluk-scour';
 export const SCOUR_CHANNEL = 'scour';
 const DAILY_ID = 'gunluk-daily-scour';
+const WIFI_ID = 'gunluk-wifi';
+const DONE_CHANNEL = 'scour-done';
+
+/** Accent on the notification while the phone is on Wi-Fi. */
+export const NOTIFICATION_MINT = '#98F5C4';
+const NOTIFICATION_IDLE = '#1B6EF3';
 
 export interface ScourSchedule {
   hour: number;
@@ -93,6 +100,65 @@ export async function cancelSchedule(): Promise<void> {
 }
 
 /**
+ * The notification accent follows the link the app just recognized.
+ * Wi-Fi turns it mint green. Mobile data leaves the ordinary blue.
+ */
+export async function paintNotifications(onWifi: boolean): Promise<void> {
+  if (!(await Notifications.getPermissionsAsync()).granted) return;
+  const color = onWifi ? NOTIFICATION_MINT : NOTIFICATION_IDLE;
+  await Notifications.setNotificationChannelAsync(SCOUR_CHANNEL, {
+    name: 'Yeni yazılar',
+    importance: Notifications.AndroidImportance.DEFAULT,
+    sound: null,
+    color,
+  }).catch(() => undefined);
+  await Notifications.setNotificationChannelAsync(DONE_CHANNEL, {
+    name: 'Akış güncellendi',
+    importance: Notifications.AndroidImportance.HIGH,
+    sound: 'default',
+    color,
+  }).catch(() => undefined);
+
+  const shown = await Notifications.getPresentedNotificationsAsync().catch(() => []);
+  for (const item of shown) {
+    if (item.request.identifier === WIFI_ID) continue;
+    const content = item.request.content;
+    await Notifications.scheduleNotificationAsync({
+      identifier: item.request.identifier,
+      content: {
+        title: content.title ?? '',
+        body: content.body ?? '',
+        data: content.data,
+        color,
+      },
+      trigger: null,
+    }).catch(() => undefined);
+  }
+
+  if (!onWifi) {
+    await Notifications.dismissNotificationAsync(WIFI_ID).catch(() => undefined);
+    return;
+  }
+
+  await Notifications.setNotificationChannelAsync('wifi', {
+    name: 'Wi-Fi',
+    importance: Notifications.AndroidImportance.LOW,
+    sound: null,
+    color,
+  }).catch(() => undefined);
+  await Notifications.scheduleNotificationAsync({
+    identifier: WIFI_ID,
+    content: {
+      title: 'Wi-Fi bağlı',
+      body: 'Yeni yazılar bu bağlantıda alınır.',
+      data: { action: 'open-read' },
+      color,
+    },
+    trigger: { channelId: 'wifi' },
+  }).catch(() => undefined);
+}
+
+/**
  * Kept for an older notification that asked before downloading. The daily
  * Wi-Fi task now fetches on its own, so nothing in the app posts this.
  */
@@ -109,19 +175,23 @@ export async function askToScour(): Promise<void> {
 }
 
 export async function announceNewArticles(count: number): Promise<void> {
-  if (count <= 0) return;
+  const notice = newArticlesNotice(count);
+  if (!notice) return;
   if (!(await Notifications.getPermissionsAsync()).granted) return;
+  // Same id every time: a second pass replaces the shade item instead of stacking.
+  await Notifications.dismissNotificationAsync(NEW_ARTICLES_ID).catch(() => undefined);
+  await Notifications.cancelScheduledNotificationAsync(NEW_ARTICLES_ID).catch(() => undefined);
   await Notifications.scheduleNotificationAsync({
+    identifier: notice.id,
     content: {
-      title: 'Yeni yazılar hazır',
-      body: `${count} yeni yazı eklendi.`,
+      title: notice.title,
+      body: notice.body,
       data: { action: 'open-read' },
+      color: (await isUnmetered()) ? NOTIFICATION_MINT : NOTIFICATION_IDLE,
     },
     trigger: null,
   });
 }
-
-const DONE_CHANNEL = 'scour-done';
 
 /** The notice after a tap-started fetch, whether or not anything new arrived. */
 export async function announceFeedReady(added: number): Promise<void> {
@@ -137,6 +207,7 @@ export async function announceFeedReady(added: number): Promise<void> {
       title: found ? 'Akış güncellendi!' : 'Akış kontrol edildi',
       body: found ? 'Göz atmaya değer.' : 'Yeni yazı yok.',
       data: { action: 'open-read' },
+      color: (await isUnmetered()) ? NOTIFICATION_MINT : NOTIFICATION_IDLE,
     },
     trigger: {
       type: Notifications.SchedulableTriggerInputTypes.DATE,

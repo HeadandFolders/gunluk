@@ -5,7 +5,8 @@ import { DeviceEventEmitter } from 'react-native';
 
 import { useDb } from '../db/client';
 import { getScourSchedule, isScourEnabled } from '../db/repo/scour';
-import { announceNewArticles, applySchedule, onWifi } from './schedule';
+import { applySchedule, onWifi, paintNotifications } from './schedule';
+import { subscribeUnmetered } from './wifi';
 import { discoverFeeds } from './discover';
 import { ensureBookPosts, fetchSourceFeeds, scourDoneSince, scourFeeds } from './scour';
 import { pretranslatePending } from '../translate/pretranslate';
@@ -26,6 +27,12 @@ export function ScourListener() {
 
   useEffect(() => {
     let alive = true;
+    let lastWifi: boolean | null = null;
+    const stopTint = subscribeUnmetered((up) => {
+      if (!alive || lastWifi === up) return;
+      lastWifi = up;
+      void paintNotifications(up);
+    });
     void ensureBookPosts(db).then((result) => {
       if (alive && (result.added > 0 || result.error)) DeviceEventEmitter.emit(ARTICLES_CHANGED);
     });
@@ -44,9 +51,8 @@ export function ScourListener() {
 
     async function run() {
       const result = await scourFeeds(db);
-      if (!alive) return;
+      if (!alive || result.busy) return;
       DeviceEventEmitter.emit(ARTICLES_CHANGED);
-      await announceNewArticles(result.added);
     }
 
     (async () => {
@@ -108,6 +114,7 @@ export function ScourListener() {
 
     return () => {
       alive = false;
+      stopTint();
       sub.remove();
     };
   }, [db]);

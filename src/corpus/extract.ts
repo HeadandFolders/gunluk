@@ -378,35 +378,49 @@ export function feedItems(parsed: unknown): RawFeedItem[] {
   return [];
 }
 
+export type FeedItemFate = 'skip' | 'skim' | 'english' | 'ok';
+
 /**
  * One feed item as something storable, or null when there is not enough text to
  * read. Shared so the phone applies the same bar as the build script.
  */
 export function toEntry(item: RawFeedItem): FeedEntry | null {
+  return classifyFeedItem(item).entry;
+}
+
+/**
+ * Why a feed item is or isn't stored.
+ * `skim` means there is no paragraph long enough to read.
+ * `english` is a whole item in English. `skip` is a title or link we can't use.
+ */
+export function classifyFeedItem(item: RawFeedItem): { fate: FeedItemFate; entry: FeedEntry | null } {
   const title = htmlToText(flatten(item.title));
   const url = flatten(item.link).trim();
-  if (!title || !url) return null;
+  if (!title || !url) return { fate: 'skip', entry: null };
 
   const descriptionHtml = flatten(item.description) || flatten(item.summary);
   const bodyHtml = flatten(item['content:encoded']) || flatten(item.content) || descriptionHtml;
   const text = htmlToText(bodyHtml).slice(0, MAX_ARTICLE_CHARS);
-  if (text.length < MIN_EXCERPT_CHARS) return null;
-  if (isPureEnglish(text)) return null;
+  if (text.length < MIN_EXCERPT_CHARS) return { fate: 'skim', entry: null };
+  if (isPureEnglish(text)) return { fate: 'english', entry: null };
 
   const excerpts = buildExcerpts(text);
-  if (!excerpts.length) return null;
+  if (!excerpts.length) return { fate: 'skim', entry: null };
 
   const published = flatten(item.pubDate) || flatten(item.published) || flatten(item.updated);
   const publishedAt = published ? new Date(published).getTime() : null;
 
   return {
-    title,
-    url,
-    author: htmlToText(flatten(item['dc:creator'])) || null,
-    publishedAt: Number.isFinite(publishedAt) ? publishedAt : null,
-    summary: buildSummary(htmlToText(descriptionHtml), text, title),
-    text,
-    difficulty: estimateDifficulty(text),
-    excerpts,
+    fate: 'ok',
+    entry: {
+      title,
+      url,
+      author: htmlToText(flatten(item['dc:creator'])) || null,
+      publishedAt: Number.isFinite(publishedAt) ? publishedAt : null,
+      summary: buildSummary(htmlToText(descriptionHtml), text, title),
+      text,
+      difficulty: estimateDifficulty(text),
+      excerpts,
+    },
   };
 }
