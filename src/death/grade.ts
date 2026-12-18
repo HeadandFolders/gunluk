@@ -1,6 +1,6 @@
 import type { Db } from '../db/client';
 import { parseJsonLoose } from '../llm/http';
-import { openRouterChat } from '../translate/openrouter';
+import { askCloud } from '../llm/ask-cloud';
 
 import type { DeathGrade } from './store';
 
@@ -29,7 +29,7 @@ export async function gradeTranslation(
   let last = 'Düzeltme alınamadı. Cümlen duruyor.';
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const raw = await openRouterChat(db, {
+      const raw = await askCloud(db, {
         maxTokens: 500,
         messages: [
           { role: 'system', content: GRADE_PROMPT },

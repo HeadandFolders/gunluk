@@ -1,8 +1,8 @@
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 
 import { newId } from '../../lib/id';
 import type { Db } from '../client';
-import { source } from '../schema';
+import { article, source } from '../schema';
 
 /** Same publication, whether the saved address is http, https, or has a trailing slash. */
 export function feedKey(raw: string): string {
@@ -80,5 +80,11 @@ export async function addSource(
 
 export async function removeSource(db: Db, id: string): Promise<void> {
   if (!id.startsWith('user:') && !id.startsWith('found:')) return;
+  // source.id is ON DELETE CASCADE. Detach bookmarks first so a removed
+  // publication does not take the learner's saved articles with it.
+  await db
+    .update(article)
+    .set({ sourceId: null })
+    .where(and(eq(article.sourceId, id), eq(article.saved, true)));
   await db.delete(source).where(eq(source.id, id));
 }

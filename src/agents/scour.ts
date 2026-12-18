@@ -3,7 +3,7 @@ import { and, eq, inArray, isNull, ne, notInArray, or } from 'drizzle-orm';
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import type { Db } from '../db/client';
-import { listArticles, retainShownBatch, shownBatchIds } from '../db/repo/articles';
+import { listArticles, replaceArticleText, retainShownBatch, shownBatchIds } from '../db/repo/articles';
 import { latestAgentRun, recordAgentRun } from '../db/repo/agents';
 import { getSetting, setSetting } from '../db/repo/settings';
 import { article, excerpt, source } from '../db/schema';
@@ -350,7 +350,7 @@ async function readBody(res: Response): Promise<string> {
 
 /**
  * Inserts a new article, or rewrites one whose saved text is still garbled.
- * A healthy existing row is left alone, so read state and likes survive.
+ * A healthy existing row is left alone, so the id, bookmark, read state, and likes survive.
  * Returns whether this call used one of the source's new-article slots.
  */
 type StoredEntry = { status: 'added'; id: string } | { status: 'duplicate' } | { status: 'kept' };
@@ -430,32 +430,6 @@ async function storeEntry(
 function isUniqueConstraint(err: unknown): boolean {
   const message = err instanceof Error ? err.message : String(err);
   return message.includes('UNIQUE');
-}
-
-async function replaceArticleText(db: Db, id: string, entry: FeedEntry): Promise<void> {
-  await db
-    .update(article)
-    .set({
-      title: entry.title,
-      author: entry.author,
-      publishedAt: entry.publishedAt,
-      rawText: entry.text,
-      summary: entry.summary,
-      difficulty: entry.difficulty,
-      fetchedAt: Date.now(),
-    })
-    .where(eq(article.id, id));
-  await db.delete(excerpt).where(eq(excerpt.articleId, id));
-  for (let i = 0; i < entry.excerpts.length; i++) {
-    const piece = entry.excerpts[i];
-    await db.insert(excerpt).values({
-      id: `${id}-${i}`,
-      articleId: id,
-      text: piece.text,
-      difficulty: piece.difficulty,
-      glossJson: JSON.stringify({ hard: piece.hard }),
-    });
-  }
 }
 
 const BOOK_AGENT = 'book-posts';

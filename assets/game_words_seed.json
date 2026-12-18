@@ -1,0 +1,3306 @@
+[
+  {
+    "english": "home",
+    "turkish_primary": "yuva",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "room",
+    "turkish_primary": "oda",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "door",
+    "turkish_primary": "kapı",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "window",
+    "turkish_primary": "pencere",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "wall",
+    "turkish_primary": "duvar",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "floor",
+    "turkish_primary": "zemin",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "roof",
+    "turkish_primary": "çatı",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "kitchen",
+    "turkish_primary": "mutfak",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "bed",
+    "turkish_primary": "yatak",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "table",
+    "turkish_primary": "masa",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "chair",
+    "turkish_primary": "sandalye",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "lamp",
+    "turkish_primary": "lamba",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "sofa",
+    "turkish_primary": "kanepe",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "carpet",
+    "turkish_primary": "halı",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "mirror",
+    "turkish_primary": "ayna",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "clock",
+    "turkish_primary": "saat",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "key",
+    "turkish_primary": "anahtar",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "bag",
+    "turkish_primary": "çanta",
+    "turkish_alternates": [
+      "torba"
+    ],
+    "pos": "noun"
+  },
+  {
+    "english": "box",
+    "turkish_primary": "kutu",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "cup",
+    "turkish_primary": "bardak",
+    "turkish_alternates": [
+      "fincan"
+    ],
+    "pos": "noun"
+  },
+  {
+    "english": "plate",
+    "turkish_primary": "tabak",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "glass",
+    "turkish_primary": "cam",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "fork",
+    "turkish_primary": "çatal",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "spoon",
+    "turkish_primary": "kaşık",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "knife",
+    "turkish_primary": "bıçak",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "pot",
+    "turkish_primary": "tencere",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "pan",
+    "turkish_primary": "tava",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "soap",
+    "turkish_primary": "sabun",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "towel",
+    "turkish_primary": "havlu",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "pillow",
+    "turkish_primary": "yastık",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "blanket",
+    "turkish_primary": "battaniye",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "sheet",
+    "turkish_primary": "çarşaf",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "curtain",
+    "turkish_primary": "perde",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "oven",
+    "turkish_primary": "fırın",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "fridge",
+    "turkish_primary": "buzdolabı",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "stove",
+    "turkish_primary": "ocak",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "sink",
+    "turkish_primary": "lavabo",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "shower",
+    "turkish_primary": "duş",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "bath",
+    "turkish_primary": "banyo",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "toilet",
+    "turkish_primary": "tuvalet",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "bucket",
+    "turkish_primary": "kova",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "broom",
+    "turkish_primary": "süpürge",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "trash",
+    "turkish_primary": "çöp",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "bottle",
+    "turkish_primary": "şişe",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "jar",
+    "turkish_primary": "kavanoz",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "bowl",
+    "turkish_primary": "kase",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "tray",
+    "turkish_primary": "tepsi",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "napkin",
+    "turkish_primary": "peçete",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "basket",
+    "turkish_primary": "sepet",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "mother",
+    "turkish_primary": "anne",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "father",
+    "turkish_primary": "baba",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "sister",
+    "turkish_primary": "abla",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "brother",
+    "turkish_primary": "abi",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "relative",
+    "turkish_primary": "akraba",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "child",
+    "turkish_primary": "çocuk",
+    "turkish_alternates": [
+      "evlat"
+    ],
+    "pos": "noun"
+  },
+  {
+    "english": "baby",
+    "turkish_primary": "bebek",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "friend",
+    "turkish_primary": "arkadaş",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "man",
+    "turkish_primary": "adam",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "woman",
+    "turkish_primary": "kadın",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "girl",
+    "turkish_primary": "kız",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "boy",
+    "turkish_primary": "oğlan",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "teacher",
+    "turkish_primary": "öğretmen",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "student",
+    "turkish_primary": "öğrenci",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "doctor",
+    "turkish_primary": "doktor",
+    "turkish_alternates": [
+      "hekim"
+    ],
+    "pos": "noun"
+  },
+  {
+    "english": "nurse",
+    "turkish_primary": "hemşire",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "neighbor",
+    "turkish_primary": "komşu",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "guest",
+    "turkish_primary": "misafir",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "person",
+    "turkish_primary": "kişi",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "family",
+    "turkish_primary": "aile",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "parent",
+    "turkish_primary": "ebeveyn",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "queen",
+    "turkish_primary": "kraliçe",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "name",
+    "turkish_primary": "isim",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "grandma",
+    "turkish_primary": "anneanne",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "grandpa",
+    "turkish_primary": "dede",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "uncle",
+    "turkish_primary": "amca",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "aunt",
+    "turkish_primary": "teyze",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "cousin",
+    "turkish_primary": "kuzen",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "chief",
+    "turkish_primary": "şef",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "manager",
+    "turkish_primary": "müdür",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "worker",
+    "turkish_primary": "işçi",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "farmer",
+    "turkish_primary": "çiftçi",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "driver",
+    "turkish_primary": "şoför",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "cook",
+    "turkish_primary": "aşçı",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "artist",
+    "turkish_primary": "sanatçı",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "actor",
+    "turkish_primary": "oyuncu",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "singer",
+    "turkish_primary": "şarkıcı",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "writer",
+    "turkish_primary": "yazar",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "pilot",
+    "turkish_primary": "pilot",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "soldier",
+    "turkish_primary": "asker",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "police",
+    "turkish_primary": "polis",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "arm",
+    "turkish_primary": "kol",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "leg",
+    "turkish_primary": "bacak",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "foot",
+    "turkish_primary": "ayak",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "head",
+    "turkish_primary": "baş",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "eye",
+    "turkish_primary": "göz",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "ear",
+    "turkish_primary": "kulak",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "nose",
+    "turkish_primary": "burun",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "mouth",
+    "turkish_primary": "ağız",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "tooth",
+    "turkish_primary": "diş",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "hair",
+    "turkish_primary": "saç",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "face",
+    "turkish_primary": "yüz",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "finger",
+    "turkish_primary": "parmak",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "heart",
+    "turkish_primary": "kalp",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "body",
+    "turkish_primary": "vücut",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "back",
+    "turkish_primary": "sırt",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "skin",
+    "turkish_primary": "cilt",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "bone",
+    "turkish_primary": "kemik",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "blood",
+    "turkish_primary": "kan",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "brain",
+    "turkish_primary": "beyin",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "stomach",
+    "turkish_primary": "mide",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "neck",
+    "turkish_primary": "boyun",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "knee",
+    "turkish_primary": "diz",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "shoulder",
+    "turkish_primary": "omuz",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "lip",
+    "turkish_primary": "dudak",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "tongue",
+    "turkish_primary": "dil",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "bread",
+    "turkish_primary": "ekmek",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "milk",
+    "turkish_primary": "süt",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "tea",
+    "turkish_primary": "çay",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "coffee",
+    "turkish_primary": "kahve",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "sugar",
+    "turkish_primary": "şeker",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "salt",
+    "turkish_primary": "tuz",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "rice",
+    "turkish_primary": "pirinç",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "soup",
+    "turkish_primary": "çorba",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "chicken",
+    "turkish_primary": "tavuk",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "fish",
+    "turkish_primary": "balık",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "egg",
+    "turkish_primary": "yumurta",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "apple",
+    "turkish_primary": "elma",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "cheese",
+    "turkish_primary": "peynir",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "butter",
+    "turkish_primary": "tereyağı",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "oil",
+    "turkish_primary": "yağ",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "fruit",
+    "turkish_primary": "meyve",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "food",
+    "turkish_primary": "yemek",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "meal",
+    "turkish_primary": "öğün",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "cake",
+    "turkish_primary": "pasta",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "honey",
+    "turkish_primary": "bal",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "jam",
+    "turkish_primary": "reçel",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "lemon",
+    "turkish_primary": "limon",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "orange",
+    "turkish_primary": "portakal",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "banana",
+    "turkish_primary": "muz",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "grape",
+    "turkish_primary": "üzüm",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "tomato",
+    "turkish_primary": "domates",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "potato",
+    "turkish_primary": "patates",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "onion",
+    "turkish_primary": "soğan",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "carrot",
+    "turkish_primary": "havuç",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "pepper",
+    "turkish_primary": "biber",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "salad",
+    "turkish_primary": "salata",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "yogurt",
+    "turkish_primary": "yoğurt",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "ice",
+    "turkish_primary": "buz",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "cream",
+    "turkish_primary": "krema",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "sandwich",
+    "turkish_primary": "sandviç",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "pizza",
+    "turkish_primary": "pizza",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "cookie",
+    "turkish_primary": "kurabiye",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "cocoa",
+    "turkish_primary": "kakao",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "beef",
+    "turkish_primary": "dana",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "juice",
+    "turkish_primary": "meyvesuyu",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "bean",
+    "turkish_primary": "fasulye",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "pea",
+    "turkish_primary": "bezelye",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "corn",
+    "turkish_primary": "mısır",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "wheat",
+    "turkish_primary": "buğday",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "hazelnut",
+    "turkish_primary": "fındık",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "olive",
+    "turkish_primary": "zeytin",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "garlic",
+    "turkish_primary": "sarımsak",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "mushroom",
+    "turkish_primary": "mantar",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "pie",
+    "turkish_primary": "börek",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "meatball",
+    "turkish_primary": "köfte",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "steak",
+    "turkish_primary": "biftek",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "sausage",
+    "turkish_primary": "sosis",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "pickle",
+    "turkish_primary": "turşu",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "dessert",
+    "turkish_primary": "tatlı",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "snack",
+    "turkish_primary": "aperatif",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "pear",
+    "turkish_primary": "armut",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "berry",
+    "turkish_primary": "çilek",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "melon",
+    "turkish_primary": "kavun",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "cabbage",
+    "turkish_primary": "lahana",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "lettuce",
+    "turkish_primary": "marul",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "spinach",
+    "turkish_primary": "ıspanak",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "noodle",
+    "turkish_primary": "makarna",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "sauce",
+    "turkish_primary": "sos",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "vinegar",
+    "turkish_primary": "sirke",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "spice",
+    "turkish_primary": "baharat",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "wine",
+    "turkish_primary": "şarap",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "beer",
+    "turkish_primary": "bira",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "cat",
+    "turkish_primary": "kedi",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "dog",
+    "turkish_primary": "köpek",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "bird",
+    "turkish_primary": "kuş",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "cow",
+    "turkish_primary": "inek",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "sheep",
+    "turkish_primary": "koyun",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "goat",
+    "turkish_primary": "keçi",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "pig",
+    "turkish_primary": "domuz",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "mouse",
+    "turkish_primary": "fare",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "lion",
+    "turkish_primary": "aslan",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "tiger",
+    "turkish_primary": "kaplan",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "bear",
+    "turkish_primary": "ayı",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "wolf",
+    "turkish_primary": "kurt",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "fox",
+    "turkish_primary": "tilki",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "rabbit",
+    "turkish_primary": "tavşan",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "snake",
+    "turkish_primary": "yılan",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "frog",
+    "turkish_primary": "kurbağa",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "bee",
+    "turkish_primary": "arı",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "ant",
+    "turkish_primary": "karınca",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "fly",
+    "turkish_primary": "sinek",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "spider",
+    "turkish_primary": "örümcek",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "duck",
+    "turkish_primary": "ördek",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "elephant",
+    "turkish_primary": "fil",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "monkey",
+    "turkish_primary": "maymun",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "camel",
+    "turkish_primary": "deve",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "donkey",
+    "turkish_primary": "eşek",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "whale",
+    "turkish_primary": "balina",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "crow",
+    "turkish_primary": "karga",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "pigeon",
+    "turkish_primary": "güvercin",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "owl",
+    "turkish_primary": "baykuş",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "crab",
+    "turkish_primary": "yengeç",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "goose",
+    "turkish_primary": "kaz",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "tree",
+    "turkish_primary": "ağaç",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "flower",
+    "turkish_primary": "çiçek",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "lawn",
+    "turkish_primary": "çimen",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "leaf",
+    "turkish_primary": "yaprak",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "sun",
+    "turkish_primary": "güneş",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "star",
+    "turkish_primary": "yıldız",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "sky",
+    "turkish_primary": "gökyüzü",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "cloud",
+    "turkish_primary": "bulut",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "rain",
+    "turkish_primary": "yağmur",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "snow",
+    "turkish_primary": "kar",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "wind",
+    "turkish_primary": "rüzgar",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "storm",
+    "turkish_primary": "fırtına",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "sea",
+    "turkish_primary": "deniz",
+    "turkish_alternates": [
+      "derya"
+    ],
+    "pos": "noun"
+  },
+  {
+    "english": "lake",
+    "turkish_primary": "göl",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "river",
+    "turkish_primary": "nehir",
+    "turkish_alternates": [
+      "ırmak"
+    ],
+    "pos": "noun"
+  },
+  {
+    "english": "mountain",
+    "turkish_primary": "dağ",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "hill",
+    "turkish_primary": "tepe",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "forest",
+    "turkish_primary": "orman",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "island",
+    "turkish_primary": "ada",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "beach",
+    "turkish_primary": "plaj",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "sand",
+    "turkish_primary": "kum",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "stone",
+    "turkish_primary": "taş",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "rock",
+    "turkish_primary": "kaya",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "field",
+    "turkish_primary": "tarla",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "garden",
+    "turkish_primary": "bahçe",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "park",
+    "turkish_primary": "park",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "earth",
+    "turkish_primary": "dünya",
+    "turkish_alternates": [
+      "cihan"
+    ],
+    "pos": "noun"
+  },
+  {
+    "english": "soil",
+    "turkish_primary": "toprak",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "fire",
+    "turkish_primary": "ateş",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "air",
+    "turkish_primary": "hava",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "plant",
+    "turkish_primary": "bitki",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "seed",
+    "turkish_primary": "tohum",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "root",
+    "turkish_primary": "kök",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "branch",
+    "turkish_primary": "dal",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "rose",
+    "turkish_primary": "gül",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "wave",
+    "turkish_primary": "dalga",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "shore",
+    "turkish_primary": "kıyı",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "cave",
+    "turkish_primary": "mağara",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "desert",
+    "turkish_primary": "çöl",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "valley",
+    "turkish_primary": "vadi",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "planet",
+    "turkish_primary": "gezegen",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "nature",
+    "turkish_primary": "doğa",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "ocean",
+    "turkish_primary": "okyanus",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "stream",
+    "turkish_primary": "dere",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "city",
+    "turkish_primary": "şehir",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "town",
+    "turkish_primary": "kasaba",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "village",
+    "turkish_primary": "köy",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "street",
+    "turkish_primary": "sokak",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "road",
+    "turkish_primary": "yol",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "bridge",
+    "turkish_primary": "köprü",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "school",
+    "turkish_primary": "okul",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "shop",
+    "turkish_primary": "dükkan",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "market",
+    "turkish_primary": "pazar",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "bank",
+    "turkish_primary": "banka",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "hospital",
+    "turkish_primary": "hastane",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "hotel",
+    "turkish_primary": "otel",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "mosque",
+    "turkish_primary": "cami",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "office",
+    "turkish_primary": "ofis",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "farm",
+    "turkish_primary": "çiftlik",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "station",
+    "turkish_primary": "istasyon",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "airport",
+    "turkish_primary": "havaalanı",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "port",
+    "turkish_primary": "liman",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "library",
+    "turkish_primary": "kütüphane",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "museum",
+    "turkish_primary": "müze",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "cinema",
+    "turkish_primary": "sinema",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "theater",
+    "turkish_primary": "tiyatro",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "cafe",
+    "turkish_primary": "kafe",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "canteen",
+    "turkish_primary": "lokanta",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "store",
+    "turkish_primary": "mağaza",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "pharmacy",
+    "turkish_primary": "eczane",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "bakery",
+    "turkish_primary": "pastane",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "country",
+    "turkish_primary": "ülke",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "capital",
+    "turkish_primary": "başkent",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "map",
+    "turkish_primary": "harita",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "post",
+    "turkish_primary": "posta",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "corner",
+    "turkish_primary": "köşe",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "center",
+    "turkish_primary": "merkez",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "square",
+    "turkish_primary": "kare",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "plaza",
+    "turkish_primary": "meydan",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "block",
+    "turkish_primary": "blok",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "castle",
+    "turkish_primary": "kale",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "palace",
+    "turkish_primary": "saray",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "tower",
+    "turkish_primary": "kule",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "fence",
+    "turkish_primary": "çit",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "yard",
+    "turkish_primary": "avlu",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "pool",
+    "turkish_primary": "havuz",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "well",
+    "turkish_primary": "kuyu",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "book",
+    "turkish_primary": "kitap",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "pen",
+    "turkish_primary": "kalem",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "paper",
+    "turkish_primary": "kağıt",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "mail",
+    "turkish_primary": "mektup",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "letter",
+    "turkish_primary": "harf",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "page",
+    "turkish_primary": "sayfa",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "phone",
+    "turkish_primary": "telefon",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "laptop",
+    "turkish_primary": "dizüstü",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "screen",
+    "turkish_primary": "ekran",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "camera",
+    "turkish_primary": "kamera",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "photo",
+    "turkish_primary": "fotoğraf",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "radio",
+    "turkish_primary": "radyo",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "watch",
+    "turkish_primary": "kolsaati",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "necklace",
+    "turkish_primary": "kolye",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "hat",
+    "turkish_primary": "şapka",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "shoe",
+    "turkish_primary": "ayakkabı",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "shirt",
+    "turkish_primary": "gömlek",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "skirt",
+    "turkish_primary": "etek",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "coat",
+    "turkish_primary": "palto",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "jacket",
+    "turkish_primary": "ceket",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "sock",
+    "turkish_primary": "çorap",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "glove",
+    "turkish_primary": "eldiven",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "button",
+    "turkish_primary": "düğme",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "cloth",
+    "turkish_primary": "kumaş",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "umbrella",
+    "turkish_primary": "şemsiye",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "ball",
+    "turkish_primary": "top",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "toy",
+    "turkish_primary": "oyuncak",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "game",
+    "turkish_primary": "oyun",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "gift",
+    "turkish_primary": "hediye",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "card",
+    "turkish_primary": "kart",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "money",
+    "turkish_primary": "para",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "coin",
+    "turkish_primary": "bozukluk",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "price",
+    "turkish_primary": "fiyat",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "ticket",
+    "turkish_primary": "bilet",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "passport",
+    "turkish_primary": "pasaport",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "wallet",
+    "turkish_primary": "cüzdan",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "eyewear",
+    "turkish_primary": "gözlük",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "notebook",
+    "turkish_primary": "defter",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "magazine",
+    "turkish_primary": "dergi",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "gazette",
+    "turkish_primary": "gazete",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "glossary",
+    "turkish_primary": "sözlük",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "chalk",
+    "turkish_primary": "tebeşir",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "board",
+    "turkish_primary": "tahta",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "desk",
+    "turkish_primary": "sıra",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "flag",
+    "turkish_primary": "bayrak",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "bell",
+    "turkish_primary": "zil",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "sign",
+    "turkish_primary": "tabela",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "package",
+    "turkish_primary": "paket",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "belt",
+    "turkish_primary": "kemer",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "tent",
+    "turkish_primary": "çadır",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "pipe",
+    "turkish_primary": "boru",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "wire",
+    "turkish_primary": "tel",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "tool",
+    "turkish_primary": "alet",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "hammer",
+    "turkish_primary": "çekiç",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "nail",
+    "turkish_primary": "çivi",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "screw",
+    "turkish_primary": "vida",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "chain",
+    "turkish_primary": "zincir",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "lock",
+    "turkish_primary": "kilit",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "tire",
+    "turkish_primary": "lastik",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "seat",
+    "turkish_primary": "koltuk",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "horn",
+    "turkish_primary": "korna",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "brake",
+    "turkish_primary": "fren",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "petrol",
+    "turkish_primary": "benzin",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "wood",
+    "turkish_primary": "odun",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "metal",
+    "turkish_primary": "metal",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "iron",
+    "turkish_primary": "demir",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "gold",
+    "turkish_primary": "altın",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "silver",
+    "turkish_primary": "gümüş",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "cotton",
+    "turkish_primary": "pamuk",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "wool",
+    "turkish_primary": "yün",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "silk",
+    "turkish_primary": "ipek",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "leather",
+    "turkish_primary": "deri",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "plastic",
+    "turkish_primary": "plastik",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "dust",
+    "turkish_primary": "toz",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "mud",
+    "turkish_primary": "çamur",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "smoke",
+    "turkish_primary": "duman",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "ash",
+    "turkish_primary": "kül",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "steam",
+    "turkish_primary": "buhar",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "flame",
+    "turkish_primary": "alev",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "exam",
+    "turkish_primary": "sınav",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "test",
+    "turkish_primary": "test",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "class",
+    "turkish_primary": "sınıf",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "lesson",
+    "turkish_primary": "ders",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "course",
+    "turkish_primary": "kurs",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "homework",
+    "turkish_primary": "ödev",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "number",
+    "turkish_primary": "sayı",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "question",
+    "turkish_primary": "soru",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "answer",
+    "turkish_primary": "cevap",
+    "turkish_alternates": [
+      "yanıt"
+    ],
+    "pos": "noun"
+  },
+  {
+    "english": "story",
+    "turkish_primary": "hikaye",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "tale",
+    "turkish_primary": "öykü",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "song",
+    "turkish_primary": "şarkı",
+    "turkish_alternates": [
+      "türkü"
+    ],
+    "pos": "noun"
+  },
+  {
+    "english": "music",
+    "turkish_primary": "müzik",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "art",
+    "turkish_primary": "sanat",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "film",
+    "turkish_primary": "film",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "picture",
+    "turkish_primary": "resim",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "color",
+    "turkish_primary": "renk",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "sound",
+    "turkish_primary": "ses",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "light",
+    "turkish_primary": "ışık",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "shadow",
+    "turkish_primary": "gölge",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "dream",
+    "turkish_primary": "rüya",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "fear",
+    "turkish_primary": "korku",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "hope",
+    "turkish_primary": "umut",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "joy",
+    "turkish_primary": "neşe",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "pain",
+    "turkish_primary": "acı",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "life",
+    "turkish_primary": "hayat",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "death",
+    "turkish_primary": "ölüm",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "peace",
+    "turkish_primary": "barış",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "war",
+    "turkish_primary": "savaş",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "problem",
+    "turkish_primary": "sorun",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "reason",
+    "turkish_primary": "neden",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "place",
+    "turkish_primary": "yer",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "side",
+    "turkish_primary": "taraf",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "end",
+    "turkish_primary": "son",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "middle",
+    "turkish_primary": "orta",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "line",
+    "turkish_primary": "çizgi",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "circle",
+    "turkish_primary": "daire",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "point",
+    "turkish_primary": "nokta",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "list",
+    "turkish_primary": "liste",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "rule",
+    "turkish_primary": "kural",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "law",
+    "turkish_primary": "yasa",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "plan",
+    "turkish_primary": "plan",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "goal",
+    "turkish_primary": "hedef",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "aim",
+    "turkish_primary": "amaç",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "example",
+    "turkish_primary": "örnek",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "idea",
+    "turkish_primary": "fikir",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "word",
+    "turkish_primary": "kelime",
+    "turkish_alternates": [
+      "sözcük"
+    ],
+    "pos": "noun"
+  },
+  {
+    "english": "language",
+    "turkish_primary": "lisan",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "group",
+    "turkish_primary": "grup",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "team",
+    "turkish_primary": "takım",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "party",
+    "turkish_primary": "parti",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "marriage",
+    "turkish_primary": "evlilik",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "session",
+    "turkish_primary": "oturum",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "visit",
+    "turkish_primary": "ziyaret",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "trip",
+    "turkish_primary": "gezi",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "holiday",
+    "turkish_primary": "tatil",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "travel",
+    "turkish_primary": "seyahat",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "sentence",
+    "turkish_primary": "cümle",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "message",
+    "turkish_primary": "mesaj",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "science",
+    "turkish_primary": "bilim",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "balance",
+    "turkish_primary": "denge",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "distance",
+    "turkish_primary": "mesafe",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "silence",
+    "turkish_primary": "sessizlik",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "audience",
+    "turkish_primary": "izleyici",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "service",
+    "turkish_primary": "hizmet",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "promise",
+    "turkish_primary": "söz",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "disease",
+    "turkish_primary": "hastalık",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "storage",
+    "turkish_primary": "depo",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "garage",
+    "turkish_primary": "garaj",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "image",
+    "turkish_primary": "görüntü",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "stage",
+    "turkish_primary": "sahne",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "cage",
+    "turkish_primary": "kafes",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "passage",
+    "turkish_primary": "geçit",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "summer",
+    "turkish_primary": "yaz",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "winter",
+    "turkish_primary": "kış",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "autumn",
+    "turkish_primary": "sonbahar",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "season",
+    "turkish_primary": "mevsim",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "day",
+    "turkish_primary": "gün",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "night",
+    "turkish_primary": "gece",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "dawn",
+    "turkish_primary": "şafak",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "noon",
+    "turkish_primary": "öğle",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "minute",
+    "turkish_primary": "dakika",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "second",
+    "turkish_primary": "saniye",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "week",
+    "turkish_primary": "hafta",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "year",
+    "turkish_primary": "yıl",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "time",
+    "turkish_primary": "zaman",
+    "turkish_alternates": [
+      "vakit"
+    ],
+    "pos": "noun"
+  },
+  {
+    "english": "date",
+    "turkish_primary": "tarih",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "century",
+    "turkish_primary": "yüzyıl",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "past",
+    "turkish_primary": "geçmiş",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "future",
+    "turkish_primary": "gelecek",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "monday",
+    "turkish_primary": "pazartesi",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "tuesday",
+    "turkish_primary": "salı",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "thursday",
+    "turkish_primary": "perşembe",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "friday",
+    "turkish_primary": "cuma",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "saturday",
+    "turkish_primary": "cumartesi",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "march",
+    "turkish_primary": "mart",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "april",
+    "turkish_primary": "nisan",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "may",
+    "turkish_primary": "mayıs",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "june",
+    "turkish_primary": "haziran",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "july",
+    "turkish_primary": "temmuz",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "august",
+    "turkish_primary": "ağustos",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "october",
+    "turkish_primary": "ekim",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "november",
+    "turkish_primary": "kasım",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "december",
+    "turkish_primary": "aralık",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "calendar",
+    "turkish_primary": "takvim",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "age",
+    "turkish_primary": "yaş",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "car",
+    "turkish_primary": "araba",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "bus",
+    "turkish_primary": "otobüs",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "taxi",
+    "turkish_primary": "taksi",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "train",
+    "turkish_primary": "tren",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "plane",
+    "turkish_primary": "uçak",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "boat",
+    "turkish_primary": "tekne",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "ship",
+    "turkish_primary": "gemi",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "bike",
+    "turkish_primary": "bisiklet",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "wheel",
+    "turkish_primary": "tekerlek",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "engine",
+    "turkish_primary": "motor",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "truck",
+    "turkish_primary": "kamyon",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "metro",
+    "turkish_primary": "metro",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "traffic",
+    "turkish_primary": "trafik",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "accident",
+    "turkish_primary": "kaza",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "heat",
+    "turkish_primary": "ısı",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "noise",
+    "turkish_primary": "gürültü",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "smell",
+    "turkish_primary": "koku",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "taste",
+    "turkish_primary": "tat",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "shape",
+    "turkish_primary": "şekil",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "size",
+    "turkish_primary": "ölçü",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "weight",
+    "turkish_primary": "ağırlık",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "height",
+    "turkish_primary": "uzunluk",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "speed",
+    "turkish_primary": "hız",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "bill",
+    "turkish_primary": "fatura",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "tax",
+    "turkish_primary": "vergi",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "debt",
+    "turkish_primary": "borç",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "wage",
+    "turkish_primary": "ücret",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "cash",
+    "turkish_primary": "nakit",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "cheque",
+    "turkish_primary": "çek",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "account",
+    "turkish_primary": "hesap",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "customer",
+    "turkish_primary": "müşteri",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "seller",
+    "turkish_primary": "satıcı",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "buyer",
+    "turkish_primary": "alıcı",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "item",
+    "turkish_primary": "eşya",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "object",
+    "turkish_primary": "nesne",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "matter",
+    "turkish_primary": "şey",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "piece",
+    "turkish_primary": "parça",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "part",
+    "turkish_primary": "bölüm",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "half",
+    "turkish_primary": "yarı",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "pair",
+    "turkish_primary": "çift",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "pile",
+    "turkish_primary": "yığın",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "bunch",
+    "turkish_primary": "demet",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "row",
+    "turkish_primary": "dizi",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "crowd",
+    "turkish_primary": "kalabalık",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "people",
+    "turkish_primary": "halk",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "nation",
+    "turkish_primary": "ulus",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "state",
+    "turkish_primary": "eyalet",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "region",
+    "turkish_primary": "bölge",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "area",
+    "turkish_primary": "alan",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "border",
+    "turkish_primary": "sınır",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "edge",
+    "turkish_primary": "kenar",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "surface",
+    "turkish_primary": "yüzey",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "space",
+    "turkish_primary": "uzay",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "globe",
+    "turkish_primary": "küre",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "compass",
+    "turkish_primary": "pusula",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "north",
+    "turkish_primary": "kuzey",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "south",
+    "turkish_primary": "güney",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "east",
+    "turkish_primary": "doğu",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "west",
+    "turkish_primary": "batı",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "way",
+    "turkish_primary": "yön",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "gas",
+    "turkish_primary": "gaz",
+    "turkish_alternates": [],
+    "pos": "noun"
+  },
+  {
+    "english": "lens",
+    "turkish_primary": "mercek",
+    "turkish_alternates": [],
+    "pos": "noun"
+  }
+]

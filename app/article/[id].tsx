@@ -2,12 +2,15 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Linking from 'expo-linking';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { DeviceEventEmitter, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+
+import { ARTICLES_CHANGED } from '../../src/agents/user-scour';
 
 import { buildExcerpts, htmlToText } from '../../src/corpus/extract';
 import { useDb } from '../../src/db/client';
 import {
   getArticle,
+  setArticleSaved,
   setReadState,
   toggleLike,
   type ArticleDetail,
@@ -58,6 +61,18 @@ export default function ArticleScreen() {
     setItem({ ...item, readState: next });
   }
 
+  async function changeSaved() {
+    if (!item) return;
+    const next = !item.saved;
+    await setArticleSaved(db, item.id, next);
+    setItem({
+      ...item,
+      saved: next,
+      readState: !next && item.readState === 'saved' ? 'new' : item.readState,
+    });
+    DeviceEventEmitter.emit(ARTICLES_CHANGED);
+  }
+
   async function changeLike() {
     if (!item || liking.current) return;
     liking.current = true;
@@ -69,7 +84,7 @@ export default function ArticleScreen() {
     }
   }
 
-  const saved = item?.readState === 'saved';
+  const saved = item?.saved === true;
   const read = item?.readState === 'read';
   const blocks = useMemo(() => blocksFor(item), [item]);
 
@@ -128,7 +143,7 @@ export default function ArticleScreen() {
           title: '',
           headerRight: () =>
             item ? (
-              <Pressable onPress={() => changeState(saved ? 'new' : 'saved')} hitSlop={12}>
+              <Pressable onPress={() => void changeSaved()} hitSlop={12}>
                 <Ionicons
                   name={saved ? 'bookmark' : 'bookmark-outline'}
                   size={22}

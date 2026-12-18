@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { DeviceEventEmitter } from 'react-native';
 
 import { useDb } from '../db/client';
+import { maybeDailyTopup } from '../game/topup';
 import { drainVocabCorrections, prepareVocabLessons } from './vocab-lessons';
 import { subscribeWifi } from './wifi';
 
@@ -17,6 +18,7 @@ export function VocabWifiListener() {
       void (async () => {
         await drainVocabCorrections(db);
         await prepareVocabLessons(db);
+        await maybeDailyTopup(db);
         DeviceEventEmitter.emit(VOCAB_CHANGED);
       })().catch(() => undefined);
     });

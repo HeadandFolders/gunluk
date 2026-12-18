@@ -161,6 +161,11 @@ export const article = sqliteTable('article', {
    * Null on the seeded corpus and on rows rewritten in place.
    */
   batchId: integer('batch_id'),
+  /**
+   * Bookmark. Independent of read_state, so marking an article read
+   * does not take it out of Kaydedilenler.
+   */
+  saved: integer('saved', { mode: 'boolean' }).notNull().default(false),
 });
 
 export const excerpt = sqliteTable('excerpt', {
@@ -347,7 +352,7 @@ export const deathItem = sqliteTable(
     turkish: text('turkish'),
     sourceWord: text('source_word'),
     sourceUrl: text('source_url'),
-    source: text('source', { enum: ['reverso', 'generated'] }).notNull(),
+    source: text('source', { enum: ['reverso', 'tatoeba', 'generated'] }).notNull(),
     fetchedAt: integer('fetched_at').notNull(),
   },
   (t) => [
@@ -365,6 +370,8 @@ export const usedWord = sqliteTable('used_words', {
 export const deathSeen = sqliteTable('death_seen', {
   itemId: text('item_id').primaryKey(),
   seenAt: integer('seen_at').notNull(),
+  /** 1 after the session that showed this item reaches game over. */
+  spent: integer('spent').notNull().default(0),
 });
 
 export const deathRun = sqliteTable('death_run', {
@@ -372,13 +379,59 @@ export const deathRun = sqliteTable('death_run', {
   mistakes: integer('mistakes').notNull(),
   cleared: integer('cleared').notNull(),
   bestCleared: integer('best_cleared').notNull(),
-  phase: text('phase', { enum: ['prompt', 'graded', 'over'] }).notNull(),
+  phase: text('phase', { enum: ['lobby', 'prompt', 'graded', 'over'] }).notNull(),
   kind: text('kind', { enum: ['sentence', 'paragraph'] }).notNull(),
   itemId: text('item_id'),
   answer: text('answer'),
   gradeJson: text('grade_json'),
   lastItemId: text('last_item_id'),
+  preparing: integer('preparing').notNull().default(0),
 });
+
+/** One Prepare click's progress, per mode. Survives leaving the tab. */
+export const deathPrep = sqliteTable('death_prep', {
+  kind: text('kind', { enum: ['sentence', 'paragraph'] }).primaryKey(),
+  added: integer('added').notNull().default(0),
+  running: integer('running').notNull().default(0),
+  error: text('error'),
+  complete: integer('complete').notNull().default(0),
+});
+
+/** Guess the Word. Nouns only. Languages live in named columns, not column order. */
+export const gameWords = sqliteTable(
+  'game_words',
+  {
+    id: text('id').primaryKey(),
+    english: text('english').notNull(),
+    turkishPrimary: text('turkish_primary').notNull(),
+    turkishAlternates: text('turkish_alternates').notNull().default('[]'),
+    pos: text('pos').notNull().default('noun'),
+    source: text('source', { enum: ['seed', 'llm'] }).notNull().default('seed'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('game_words_english_idx').on(t.english),
+    uniqueIndex('game_words_turkish_idx').on(t.turkishPrimary),
+  ],
+);
+
+export const gameRun = sqliteTable('game_run', {
+  id: text('id').primaryKey(),
+  startedAt: integer('started_at').notNull(),
+});
+
+/** A word shown during a run. Used to keep a word out of the next 4 runs. */
+export const gameWordRun = sqliteTable(
+  'game_word_run',
+  {
+    wordId: text('word_id').notNull(),
+    runId: text('run_id').notNull(),
+  },
+  (t) => [
+    uniqueIndex('game_word_run_pk').on(t.wordId, t.runId),
+    index('game_word_run_run_idx').on(t.runId),
+  ],
+);
 
 export type Entry = typeof entry.$inferSelect;
 export type NewEntry = typeof entry.$inferInsert;

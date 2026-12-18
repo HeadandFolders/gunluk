@@ -1,3 +1,4 @@
+import { parseRetryAfter, rateLimitReason, RateLimitError } from '../translate/rate-limit';
 import { LlmError, type LlmProvider, type LlmRequest, type LlmResponse } from './types';
 
 export interface HttpProviderConfig {
@@ -82,7 +83,10 @@ export function createHttpProvider(config: HttpProviderConfig): LlmProvider {
     }
 
     if (res.status === 429) {
-      throw new LlmError('Günlük ücretsiz hak doldu. Yarın tekrar dene.', 'auth');
+      const body = await res.text().catch(() => '');
+      console.warn(`[deathmode] HTTP 429\n${body}`);
+      const parsed = rateLimitReason(body);
+      throw new RateLimitError(parsed.daily, parsed.reason, parseRetryAfter(res.headers.get('Retry-After')));
     }
 
     if (!res.ok) {

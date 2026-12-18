@@ -6,8 +6,8 @@ import { refillQuestions } from './questions';
 import { suggestSharedReads } from './share-reads';
 import { processPendingShares } from './shares';
 import { fillMissingTopics } from './topics';
-import { prepareDeathPool } from '../death/prepare';
 import { prepareReadingFeed } from './prepare-feed';
+import { maybeDailyTopup } from '../game/topup';
 import { drainVocabCorrections, prepareVocabLessons } from './vocab-lessons';
 import { isUnmetered } from './wifi';
 
@@ -23,13 +23,13 @@ export function runWifiTasks(db: Db): Promise<void> {
     await drainVocabCorrections(db);
     if (!(await isUnmetered())) return;
     await prepareVocabLessons(db);
+    await maybeDailyTopup(db);
     DeviceEventEmitter.emit(VOCAB_CHANGED);
     await refillQuestions(db);
     await processPendingShares(db);
     await suggestSharedReads(db);
     await fillMissingTopics(db);
     await prepareReadingFeed(db);
-    await prepareDeathPool(db);
   })().finally(() => {
     pending = null;
   });

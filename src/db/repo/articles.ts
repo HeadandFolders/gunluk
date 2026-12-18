@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gt, inArray, isNull, like, ne, notInArray, or, sql } from 'drizzle-orm';
 
 import { BOOK_SOURCE_IDS } from '../../agents/book-sources';
-import { restorePlainText } from '../../corpus/extract';
+import { restorePlainText, type FeedEntry } from '../../corpus/extract';
 import { isThreadsUrl } from '../../lib/threads';
 import { foldTr } from '../../lib/turkish';
 import type { Db } from '../client';
@@ -23,6 +23,8 @@ export interface ArticleListItem {
   difficulty: string | null;
   readState: ReadState;
   liked: boolean;
+  /** Bookmark. Not the same column as readState. */
+  saved: boolean;
   preview: string | null;
   batchId: number | null;
   /** Set only when this article belongs to the newest visible fetch. */
@@ -100,12 +102,25 @@ export async function listArticles(
   limit = 80,
   pinLead = false,
 ): Promise<ArticleListItem[]> {
+  // Kaydedilenler is the bookmark column only. Language, rank, and read_state
+  // decide the main feed; they must not hide a saved article.
+  if (filter.saved) {
+    const rows = await selectArticles(db)
+      .where(eq(article.saved, true))
+      .orderBy(desc(article.publishedAt), desc(article.fetchedAt))
+      .limit(limit);
+    const latest = await latestVisibleBatch(db);
+    return rows.map((row) => {
+      const item = toListItem(row);
+      return latest != null && item.batchId === latest ? { ...item, fresh: true } : item;
+    });
+  }
+
   const conditions = [
     // Same rule as a new-article notice: hidden English and swiped-away rows do not count.
     visibleInFeed(),
   ];
   if (filter.topic) conditions.push(eq(article.topic, filter.topic));
-  if (filter.saved) conditions.push(eq(article.readState, 'saved'));
 
   const rows = await selectArticles(db)
     .where(and(...conditions))
@@ -188,6 +203,7 @@ function selectArticles(db: Db) {
       difficulty: article.difficulty,
       readState: article.readState,
       liked: article.liked,
+      saved: article.saved,
       publishedAt: article.publishedAt,
       batchId: article.batchId,
       // The publication's standfirst. Null when the piece opens with newsletter
@@ -208,6 +224,7 @@ function toListItem(row: {
   difficulty: string | null;
   readState: ReadState;
   liked: boolean;
+  saved: boolean;
   preview: string | null;
   batchId: number | null;
 }): ArticleListItem {
@@ -221,6 +238,7 @@ function toListItem(row: {
     difficulty: row.difficulty,
     readState: row.readState,
     liked: row.liked,
+    saved: row.saved,
     preview: row.preview ? restorePlainText(row.preview) : null,
     batchId: row.batchId,
     fresh: false,
@@ -246,6 +264,7 @@ export async function getArticle(db: Db, id: string) {
       difficulty: article.difficulty,
       readState: article.readState,
       liked: article.liked,
+      saved: article.saved,
       sourceTitle: source.title,
     })
     .from(article)
@@ -280,6 +299,47 @@ export type ArticleDetail = NonNullable<Awaited<ReturnType<typeof getArticle>>>;
 
 export async function setReadState(db: Db, id: string, readState: ReadState): Promise<void> {
   await db.update(article).set({ readState }).where(eq(article.id, id));
+}
+
+/** Bookmark. Does not change read_state, except clearing a legacy 'saved' value. */
+export async function setArticleSaved(db: Db, id: string, saved: boolean): Promise<void> {
+  await db.update(article).set({ saved }).where(eq(article.id, id));
+  if (!saved) {
+    await db
+      .update(article)
+      .set({ readState: 'new' })
+      .where(and(eq(article.id, id), eq(article.readState, 'saved')));
+  }
+}
+
+/**
+ * Rewrites the stored text of an article the feed already has.
+ * The id, bookmark, and read state stay. A refresh must not mint a new row.
+ */
+export async function replaceArticleText(db: Db, id: string, entry: FeedEntry): Promise<void> {
+  await db
+    .update(article)
+    .set({
+      title: entry.title,
+      author: entry.author,
+      publishedAt: entry.publishedAt,
+      rawText: entry.text,
+      summary: entry.summary,
+      difficulty: entry.difficulty,
+      fetchedAt: Date.now(),
+    })
+    .where(eq(article.id, id));
+  await db.delete(excerpt).where(eq(excerpt.articleId, id));
+  for (let i = 0; i < entry.excerpts.length; i++) {
+    const piece = entry.excerpts[i];
+    await db.insert(excerpt).values({
+      id: `${id}-${i}`,
+      articleId: id,
+      text: piece.text,
+      difficulty: piece.difficulty,
+      glossJson: JSON.stringify({ hard: piece.hard }),
+    });
+  }
 }
 
 /**

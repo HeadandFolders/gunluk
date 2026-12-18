@@ -83,6 +83,13 @@ export function subscribeWifi(onUp: () => void): () => void {
   };
 }
 
+/** A real Wi-Fi link. Cellular, Ethernet, and VPN do not count. */
+export async function isWifi(): Promise<boolean> {
+  const state = await readNetworkState();
+  if (!state) return false;
+  return state.isConnected === true && state.type === Network.NetworkStateType.WIFI;
+}
+
 /** Any connection, including cellular. Lesson text is prepared on Wi-Fi; corrections may use this. */
 export async function isOnline(): Promise<boolean> {
   const state = await readNetworkState();

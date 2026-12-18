@@ -364,6 +364,65 @@ const MIGRATIONS: string[] = [
     last_item_id  TEXT
   );
   `,
+
+  // 015 — a seen Deathmode item is spent only when the session that used it ends.
+  `
+  ALTER TABLE death_seen ADD COLUMN spent INTEGER NOT NULL DEFAULT 0;
+  `,
+
+  // 016 — Deathmode preparation lock. Cleared on the next launch if a run was killed.
+  `
+  ALTER TABLE death_run ADD COLUMN preparing INTEGER NOT NULL DEFAULT 0;
+  `,
+
+  // 017 — Guess the Word nouns, and which run used each word.
+  `
+  CREATE TABLE game_words (
+    id                  TEXT PRIMARY KEY NOT NULL,
+    english             TEXT NOT NULL,
+    turkish_primary     TEXT NOT NULL,
+    turkish_alternates  TEXT NOT NULL DEFAULT '[]',
+    pos                 TEXT NOT NULL DEFAULT 'noun',
+    created_at          INTEGER NOT NULL
+  );
+  CREATE UNIQUE INDEX game_words_english_idx ON game_words (english);
+  CREATE UNIQUE INDEX game_words_turkish_idx ON game_words (turkish_primary);
+
+  CREATE TABLE game_run (
+    id         TEXT PRIMARY KEY NOT NULL,
+    started_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE game_word_run (
+    word_id TEXT NOT NULL,
+    run_id  TEXT NOT NULL,
+    PRIMARY KEY (word_id, run_id)
+  );
+  CREATE INDEX game_word_run_run_idx ON game_word_run (run_id);
+  `,
+
+  // 018 — Where a game noun came from. Seed rows stay seed; the daily job writes llm.
+  `
+  ALTER TABLE game_words ADD COLUMN source TEXT NOT NULL DEFAULT 'seed';
+  `,
+
+  // 019 — Bookmark, separate from read_state. Kaydedilenler reads this column.
+  // Rows that were still marked read_state = 'saved' are recovered here.
+  `
+  ALTER TABLE article ADD COLUMN saved INTEGER NOT NULL DEFAULT 0;
+  UPDATE article SET saved = 1 WHERE read_state = 'saved';
+  `,
+
+  // 020 — Deathmode Prepare progress for the current run, one row per mode.
+  `
+  CREATE TABLE death_prep (
+    kind     TEXT PRIMARY KEY NOT NULL,
+    added    INTEGER NOT NULL DEFAULT 0,
+    running  INTEGER NOT NULL DEFAULT 0,
+    error    TEXT,
+    complete INTEGER NOT NULL DEFAULT 0
+  );
+  `,
 ];
 
 export async function migrate(db: SQLiteDatabase): Promise<void> {

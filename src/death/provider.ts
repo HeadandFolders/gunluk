@@ -1,157 +1,78 @@
 import type { Db } from '../db/client';
-import { parseJsonLoose } from '../llm/http';
 import { LlmError } from '../llm/types';
-import { openRouterReply, type WebCitation } from '../translate/openrouter';
+import { RateLimitError } from '../translate/rate-limit';
+import { deathChat, deathReply } from './gate';
+import {
+  MAX_PAIRS_PER_WORD,
+  parseReversoPairs,
+  parseWordList,
+  type SourcedPair,
+} from './reverso';
 
-/** One example pair copied from Reverso Context search results. */
-export interface SourcedSentence {
-  word: string;
-  english: string;
-  turkish: string;
-  sourceUrl: string;
-}
-
-/**
- * Where Deathmode sentences come from.
- * Swap the implementation to change the source without touching the game.
- */
-export interface SentenceProvider {
-  /** One validated pair, or null when this slot could not be filled. Never throws. */
-  acquire(usedWords: string[]): Promise<SourcedSentence | null>;
-}
-
-const ATTEMPTS = 3;
 const REVERSO_HOST = 'context.reverso.net';
 
 /**
- * Asks the configured OpenRouter model to search Reverso Context.
- * Nothing is fetched from Reverso directly. A pair is kept only when its URL
- * is on that host and the English sentence appears in the returned citations.
+ * One call for `count` advanced English words that are not in `skip`.
+ * The list is kept only when it contains exactly that many distinct single words.
+ * A bad reply is asked for once more.
  */
-export function reversoSentenceProvider(db: Db): SentenceProvider {
-  return {
-    async acquire(usedWords) {
-      const skip = new Set(usedWords.map((word) => word.toLowerCase()));
-      for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
-        try {
-          const word = await chooseWord(db, [...skip]);
-          if (!word) continue;
-          skip.add(word);
-          const pair = await searchPair(db, word);
-          if (pair) return pair;
-        } catch (err) {
-          logFail('reverso lookup failed', err);
-          if (err instanceof LlmError && (err.kind === 'auth' || err.kind === 'config')) return null;
-        }
-      }
-      logFail('reverso returned nothing after 3 words');
-      return null;
-    },
-  };
+export async function requestWords(db: Db, count: number, skip: readonly string[]): Promise<string[] | null> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const raw = await deathChat(db, {
+        maxTokens: 300,
+        messages: [
+          {
+            role: 'system',
+            content:
+              `Choose exactly ${count} distinct single English words at B2-C2 level. ` +
+              'Advanced vocabulary, any part of speech. Not a name, not a phrase, not a hyphenated word. ' +
+              `Return ONLY a JSON array of ${count} strings: ["word1", "..."].`,
+          },
+          {
+            role: 'user',
+            content: skip.length ? `Do not choose: ${skip.slice(-100).join(', ')}` : 'Choose any suitable words.',
+          },
+        ],
+      });
+      const words = parseWordList(raw, count, skip);
+      if (words) return words;
+      console.warn(`[deathmode] word list rejected expected=${count} attempt=${attempt + 1}`);
+    } catch (err) {
+      logFail('word list failed', err);
+      if (err instanceof RateLimitError || (err instanceof LlmError && err.kind !== 'parse')) throw err;
+    }
+  }
+  return null;
 }
 
-async function chooseWord(db: Db, skip: string[]): Promise<string | null> {
-  const avoid = skip.slice(-80).join(', ');
-  const raw = await openRouterReply(db, {
-    maxTokens: 40,
+/** One web search. Copies up to six Reverso pairs that appear in the citations. */
+export async function searchWordPairs(db: Db, word: string): Promise<SourcedPair[]> {
+  const reply = await deathReply(db, {
+    maxTokens: 1800,
+    web: { maxResults: 8, includeDomains: [REVERSO_HOST] },
     messages: [
       {
         role: 'system',
         content:
-          'Choose one English word for an intermediate learner. Everyday topics, mixed difficulty. Not a name. Reply with ONLY JSON {"word":"..."}.',
-      },
-      {
-        role: 'user',
-        content: avoid ? `Do not choose: ${avoid}` : 'Choose any suitable word.',
-      },
-    ],
-  });
-  const parsed = readJson(raw.text);
-  const word = typeof parsed?.word === 'string' ? parsed.word.trim().toLowerCase() : '';
-  if (!/^[a-z]+(?:-[a-z]+)?$/.test(word) || word.length < 3 || word.length > 18) return null;
-  if (skip.includes(word)) return null;
-  return word;
-}
-
-async function searchPair(db: Db, word: string): Promise<SourcedSentence | null> {
-  const ask: Parameters<typeof openRouterReply>[1] = {
-    maxTokens: 400,
-    web: { maxResults: 5, includeDomains: [REVERSO_HOST] },
-    messages: [
-      {
-        role: 'system',
-        content:
-          'You copy one example from the web search results. Reply with ONLY JSON. ' +
-          'Never invent, translate, or complete a sentence. If the results do not contain an English sentence and its Turkish translation, reply {"none":true}.',
+          'You copy example sentences from the web search results. Reply with ONLY JSON. ' +
+          'Never invent, translate, or complete a sentence. ' +
+          'If a sentence or its Turkish translation is not in the results, leave it out. ' +
+          `Return at most ${MAX_PAIRS_PER_WORD} pairs.`,
       },
       {
         role: 'user',
         content:
           `Search Reverso Context for the English word "${word}". Query: site:${REVERSO_HOST} english-turkish ${word}. ` +
-          'Copy ONE example sentence pair that appears in the results, about 6 to 20 English words, understandable on its own, not offensive. ' +
-          'JSON: {"word":"...","english_sentence":"...","turkish_sentence":"...","source_url":"https://context.reverso.net/..."}',
+          'Copy up to 6 English sentences that appear in the results, each with the Turkish translation printed beside it. ' +
+          'Each English sentence should be about 6 to 25 words, understandable on its own, and not offensive. ' +
+          'JSON: {"word":"...","pairs":[{"english_sentence":"...","turkish_sentence":"...","source_url":"https://context.reverso.net/..."}]}',
       },
     ],
-  };
-
-  let reply = await openRouterReply(db, ask);
-  let pair = pairFrom(word, reply.text, reply.citations);
-  if (!pair && !readJson(reply.text)) {
-    reply = await openRouterReply(db, ask);
-    pair = pairFrom(word, reply.text, reply.citations);
-  }
-  if (!pair) logFail(`discarded Reverso result for "${word}"`);
-  return pair;
-}
-
-function pairFrom(word: string, raw: string, citations: WebCitation[]): SourcedSentence | null {
-  const parsed = readJson(raw);
-  if (!parsed || parsed.none === true) return null;
-  const english = typeof parsed.english_sentence === 'string' ? clean(parsed.english_sentence) : '';
-  const turkish = typeof parsed.turkish_sentence === 'string' ? clean(parsed.turkish_sentence) : '';
-  const sourceUrl = typeof parsed.source_url === 'string' ? parsed.source_url.trim() : '';
-  const count = english.split(/\s+/).filter(Boolean).length;
-  if (!english || !turkish || count < 6 || count > 20) return null;
-  if (!reversoHost(sourceUrl)) return null;
-  if (!cited(english, citations)) return null;
-  return { word, english, turkish, sourceUrl };
-}
-
-function cited(english: string, citations: WebCitation[]): boolean {
-  const needle = norm(english);
-  if (!needle) return false;
-  const hay = norm(citations.map((cite) => `${cite.title}\n${cite.content}`).join('\n'));
-  return hay.includes(needle);
-}
-
-function reversoHost(url: string): boolean {
-  try {
-    return new URL(url).hostname.replace(/^www\./, '') === REVERSO_HOST;
-  } catch {
-    return false;
-  }
-}
-
-function norm(value: string): string {
-  return value
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-function clean(value: string): string {
-  return value.replace(/\s+/g, ' ').trim();
-}
-
-function readJson(raw: string): Record<string, unknown> | null {
-  try {
-    const parsed = parseJsonLoose<unknown>(raw);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
-    return parsed as Record<string, unknown>;
-  } catch {
-    return null;
-  }
+  });
+  const pairs = parseReversoPairs(word, reply.text, reply.citations);
+  console.warn(`[deathmode] word=${word} citedPairs=${pairs.length}`);
+  return pairs;
 }
 
 function logFail(reason: string, err?: unknown): void {

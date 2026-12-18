@@ -86,7 +86,7 @@ const ArticleRow = memo(function ArticleRow({
         </Text>
         <View style={styles.rowMeta}>
           {item.liked ? <Ionicons name="heart" size={14} color={colors.accent} /> : null}
-          {item.readState === 'saved' ? (
+          {item.saved ? (
             <Ionicons name="bookmark" size={14} color={colors.accent} />
           ) : null}
           {item.readState === 'read' ? (
@@ -205,7 +205,7 @@ export default function ReadScreen() {
     const next = filterRef.current;
     const query = next === SAVED ? { saved: true as const } : { topic: next };
     const keep = (rows: ArticleListItem[]) => {
-      if (next === SAVED) return rows.filter((row) => row.readState === 'saved');
+      if (next === SAVED) return rows.filter((row) => row.saved);
       if (next) return rows.filter((row) => row.topic === next);
       return rows;
     };

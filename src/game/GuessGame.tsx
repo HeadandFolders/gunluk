@@ -1,6 +1,7 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, {
   Easing,
   interpolateColor,
@@ -13,9 +14,12 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { subscribeUnmetered } from '../agents/wifi';
 import { useDb } from '../db/client';
-import { TurkishKeyboard } from './Keyboard';
-import { getHighScore, isGameSoundOn, setHighScore } from './score';
+import { countGameWords, markWordUsed, recentWordIds, startGuessRun } from '../db/repo/game-words';
+import { maybeDailyTopup, resetStuckSeedRun, seedNow, subscribeSeedRun } from './topup';
+import { GameKeyboard } from './Keyboard';
+import { getGuessDirection, getHighScore, isGameSoundOn, setGuessDirection, setHighScore } from './score';
 import {
   prepareGameAudio,
   playErrorFeedback,
@@ -23,8 +27,20 @@ import {
   setGameSoundEnabled,
 } from './sounds';
 import { arcade } from './theme';
-import { PULSE_THRESHOLD, ROUND_SECONDS, type GamePhase, type GameWord } from './types';
-import { isCorrectGuess, letterLen, lettersOnly, loadGameWords, pickNext } from './words';
+import {
+  PULSE_THRESHOLD,
+  WORD_TIME_SECONDS,
+  type GamePhase,
+  type GameWord,
+  type GuessDirection,
+} from './types';
+import {
+  answerLetters,
+  cardsForDirection,
+  isCorrectGuess,
+  loadGameWords,
+  pickNext,
+} from './words';
 
 const TICK_MS = 100;
 
@@ -34,43 +50,105 @@ export function GuessGame() {
   const { height } = useWindowDimensions();
 
   const [phase, setPhase] = useState<GamePhase>('start');
+  const [direction, setDirection] = useState<GuessDirection>('en-tr');
   const [highScore, setHigh] = useState(0);
   const [score, setScore] = useState(0);
-  const [pool, setPool] = useState<GameWord[]>([]);
+  const [catalog, setCatalog] = useState<GameWord[]>([]);
   const [word, setWord] = useState<GameWord | null>(null);
   const [typed, setTyped] = useState('');
-  const [secondsLeft, setSecondsLeft] = useState(ROUND_SECONDS);
+  const [secondsLeft, setSecondsLeft] = useState(WORD_TIME_SECONDS);
   const [beatHigh, setBeatHigh] = useState(false);
+  const [poolCount, setPoolCount] = useState(0);
+  const [onWifi, setOnWifi] = useState(false);
+  const [seeding, setSeeding] = useState(false);
+  const [seedFlash, setSeedFlash] = useState<string | null>(null);
+  const seedSeen = useRef<number | null>(null);
+  const seedPress = useRef(false);
 
-  const previousEn = useRef<string | null>(null);
+  const previousPrompt = useRef<string | null>(null);
+  const directionRef = useRef<GuessDirection>('en-tr');
+  const runIdRef = useRef<string | null>(null);
+  const runUsedRef = useRef<Set<string>>(new Set());
+  const recentRef = useRef<Set<string>>(new Set());
+  const startingRef = useRef(false);
   const checking = useRef(false);
   const deadline = useRef(0);
   const scoreRef = useRef(0);
 
   const bgProgress = useSharedValue(0);
   const pulse = useSharedValue(1);
+  const timerPulse = useSharedValue(1);
+  const pulsing = useRef(false);
   const shakeX = useSharedValue(0);
 
-  const targetLen = word ? letterLen(word.tr[0]) : 0;
+  const answerLang = word?.answer_lang ?? 'tr';
+  const targetLen = word ? answerLetters(word.answer_text[0], answerLang).length : 0;
   const keyboardHeight = Math.round(height * 0.4);
 
   useEffect(() => {
     void prepareGameAudio();
   }, []);
 
+  useEffect(() => subscribeUnmetered(setOnWifi), []);
+
+  useEffect(() => {
+    return subscribeSeedRun((ui) => {
+      setSeeding(ui.running);
+      if (seedSeen.current === null) {
+        seedSeen.current = ui.seq;
+        return;
+      }
+      if (ui.seq === seedSeen.current) return;
+      seedSeen.current = ui.seq;
+      if (ui.note) setSeedFlash(ui.note);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!seedFlash) return;
+    const id = setTimeout(() => setSeedFlash(null), 2500);
+    return () => clearTimeout(id);
+  }, [seedFlash]);
+
+  useEffect(() => {
+    if (!seeding) return;
+    let alive = true;
+    const pull = () => {
+      void countGameWords(db).then((count) => {
+        if (alive) setPoolCount(count);
+      });
+    };
+    pull();
+    const id = setInterval(pull, 800);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
+  }, [seeding, db]);
+
   useFocusEffect(
     useCallback(() => {
       let alive = true;
       (async () => {
-        const [hi, sound, words] = await Promise.all([
-          getHighScore(db),
+        await resetStuckSeedRun(db);
+        const [dir, sound, words] = await Promise.all([
+          getGuessDirection(db),
           isGameSoundOn(db),
           loadGameWords(db),
         ]);
+        const [hi, pool] = await Promise.all([getHighScore(db, dir), countGameWords(db)]);
         if (!alive) return;
+        setDirection(dir);
+        directionRef.current = dir;
         setHigh(hi);
         setGameSoundEnabled(sound);
-        setPool(words);
+        setCatalog(words);
+        setPoolCount(pool);
+        const report = await maybeDailyTopup(db);
+        if (!alive) return;
+        setPoolCount(await countGameWords(db));
+        if (report.inserted <= 0) return;
+        setCatalog(await loadGameWords(db));
       })();
       return () => {
         alive = false;
@@ -79,55 +157,89 @@ export function GuessGame() {
   );
 
   const paintTimer = useCallback((left: number) => {
-    const t = 1 - Math.max(0, Math.min(1, left / ROUND_SECONDS));
+    // Green at a full round, red once the last 3 seconds begin.
+    const span = WORD_TIME_SECONDS - PULSE_THRESHOLD;
+    const t = 1 - Math.max(0, Math.min(1, (left - PULSE_THRESHOLD) / span));
     bgProgress.value = withTiming(t, { duration: 90, easing: Easing.linear });
-    if (left <= PULSE_THRESHOLD && left > 0) {
-      // ~1 beat/sec gentle scale — no strobe.
-      cancelAnimation(pulse);
-      pulse.value = withRepeat(
-        withSequence(
-          withTiming(1.035, { duration: 500, easing: Easing.inOut(Easing.quad) }),
-          withTiming(1, { duration: 500, easing: Easing.inOut(Easing.quad) }),
-        ),
-        -1,
-        false,
-      );
+    const shouldPulse = left <= PULSE_THRESHOLD && left > 0;
+    if (shouldPulse === pulsing.current) return;
+    pulsing.current = shouldPulse;
+    cancelAnimation(pulse);
+    cancelAnimation(timerPulse);
+    if (shouldPulse) {
+      // ~1 beat/sec. Restarting this every tick was shoving the timer upward.
+      const beat = (to: number) =>
+        withRepeat(
+          withSequence(
+            withTiming(to, { duration: 500, easing: Easing.inOut(Easing.quad) }),
+            withTiming(1, { duration: 500, easing: Easing.inOut(Easing.quad) }),
+          ),
+          -1,
+          false,
+        );
+      pulse.value = beat(1.035);
+      timerPulse.value = beat(1.25);
     } else {
-      cancelAnimation(pulse);
       pulse.value = withTiming(1, { duration: 120 });
+      timerPulse.value = withTiming(1, { duration: 120 });
     }
-  }, [bgProgress, pulse]);
+  }, [bgProgress, pulse, timerPulse]);
 
   const endRun = useCallback(async () => {
     setPhase('over');
     const finalScore = scoreRef.current;
     const prevHigh = highScore;
-    const nextHigh = await setHighScore(db, finalScore);
+    const nextHigh = await setHighScore(db, finalScore, directionRef.current);
     setBeatHigh(finalScore > prevHigh);
     setHigh(nextHigh);
   }, [db, highScore]);
 
   const dealWord = useCallback(
     (list: GameWord[]) => {
-      const next = pickNext(list, previousEn.current);
-      previousEn.current = next.en;
+      if (!list.length) {
+        console.warn('[guess] no words available');
+        return;
+      }
+      const next = pickNext(list, previousPrompt.current, directionRef.current, {
+        runUsed: runUsedRef.current,
+        recent: recentRef.current,
+      });
+      runUsedRef.current.add(next.id);
+      const runId = runIdRef.current;
+      if (runId) void markWordUsed(db, next.id, runId);
+      previousPrompt.current = next.prompt_text;
       setWord(next);
       setTyped('');
       checking.current = false;
-      deadline.current = Date.now() + ROUND_SECONDS * 1000;
-      setSecondsLeft(ROUND_SECONDS);
-      paintTimer(ROUND_SECONDS);
+      deadline.current = Date.now() + WORD_TIME_SECONDS * 1000;
+      setSecondsLeft(WORD_TIME_SECONDS);
+      paintTimer(WORD_TIME_SECONDS);
     },
-    [paintTimer],
+    [paintTimer, db],
   );
 
   const startGame = useCallback(() => {
+    if (startingRef.current) return;
+    startingRef.current = true;
     scoreRef.current = 0;
     setScore(0);
     setBeatHigh(false);
-    setPhase('play');
-    dealWord(pool.length ? pool : []);
-  }, [dealWord, pool]);
+    directionRef.current = direction;
+    runUsedRef.current = new Set();
+    previousPrompt.current = null;
+    const cards = cardsForDirection(catalog, direction);
+    void (async () => {
+      try {
+        const runId = await startGuessRun(db);
+        runIdRef.current = runId;
+        recentRef.current = await recentWordIds(db, runId);
+        dealWord(cards);
+        setPhase('play');
+      } finally {
+        startingRef.current = false;
+      }
+    })();
+  }, [dealWord, catalog, direction, db]);
 
   // Countdown ticker — shared value for visuals, React state for the digit label.
   useEffect(() => {
@@ -157,14 +269,14 @@ export function GuessGame() {
   const trySubmit = useCallback(
     (value: string) => {
       if (!word || checking.current || phase !== 'play') return;
-      if (lettersOnly(value).length !== targetLen) return;
+      if (answerLetters(value, word.answer_lang).length !== targetLen) return;
       checking.current = true;
-      if (isCorrectGuess(value, word.tr)) {
+      if (isCorrectGuess(value, word.answer_text, word.answer_lang)) {
         playSuccessFeedback();
         const nextScore = scoreRef.current + 1;
         scoreRef.current = nextScore;
         setScore(nextScore);
-        dealWord(pool);
+        dealWord(cardsForDirection(catalog, directionRef.current));
       } else {
         playErrorFeedback();
         shakeDashes();
@@ -172,15 +284,17 @@ export function GuessGame() {
         checking.current = false;
       }
     },
-    [word, phase, targetLen, dealWord, pool, shakeDashes],
+    [word, phase, targetLen, dealWord, catalog, shakeDashes],
   );
 
   const onKey = useCallback(
     (letter: string) => {
       if (phase !== 'play' || !word) return;
       setTyped((prev) => {
-        if (lettersOnly(prev).length >= targetLen) return prev;
-        const next = prev + letter.toLocaleLowerCase('tr-TR');
+        if (answerLetters(prev, word.answer_lang).length >= targetLen) return prev;
+        const next =
+          prev +
+          (word.answer_lang === 'tr' ? letter.toLocaleLowerCase('tr-TR') : letter.toLowerCase());
         // Auto-check as soon as the dash count is filled.
         queueMicrotask(() => trySubmit(next));
         return next;
@@ -203,20 +317,55 @@ export function GuessGame() {
     transform: [{ scale: pulse.value }],
   }));
 
+  const timerPulseStyle = useAnimatedStyle(() => ({
+    opacity: 1,
+    transform: [{ scale: timerPulse.value }],
+  }));
+
   const dashStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: shakeX.value }],
   }));
 
   const displayLetters = useMemo(() => {
-    const filled = lettersOnly(typed).split('');
+    const filled = answerLetters(typed, answerLang).split('');
     return Array.from({ length: targetLen }, (_, i) => filled[i] ?? '');
-  }, [typed, targetLen]);
+  }, [typed, targetLen, answerLang]);
+
+  async function addWords() {
+    if (!onWifi || seeding || seedPress.current) return;
+    seedPress.current = true;
+    try {
+      await seedNow(db);
+      setPoolCount(await countGameWords(db));
+    } catch {
+      setSeedFlash('Eklenemedi');
+    } finally {
+      seedPress.current = false;
+    }
+  }
+
+  async function flipDirection() {
+    const next: GuessDirection = direction === 'en-tr' ? 'tr-en' : 'en-tr';
+    setDirection(next);
+    directionRef.current = next;
+    await setGuessDirection(db, next);
+    setHigh(await getHighScore(db, next));
+  }
 
   const timerLabel = String(Math.ceil(secondsLeft)).padStart(2, '0');
 
   if (phase === 'start') {
     return (
-      <View style={[styles.root, { paddingTop: insets.top + 12, backgroundColor: arcade.cream }]}>
+      <View
+        style={[
+          styles.root,
+          {
+            paddingTop: insets.top + 12,
+            paddingBottom: insets.bottom + 72,
+            backgroundColor: arcade.cream,
+          },
+        ]}
+      >
         <Text style={styles.logo}>GUESS{'\n'}THE WORD</Text>
         <Text style={styles.hiLabel}>HIGH SCORE</Text>
         <Text style={styles.hiValue}>{highScore}</Text>
@@ -226,55 +375,106 @@ export function GuessGame() {
         >
           <Text style={styles.startLabel}>START</Text>
         </Pressable>
-        <Text style={styles.hint}>12 saniye · Türkçe çeviri</Text>
+        <Pressable
+          onPress={() => void flipDirection()}
+          style={({ pressed }) => [styles.reverseBtn, pressed && styles.startPressed]}
+        >
+          <Ionicons name="swap-horizontal" size={26} color={arcade.ink} />
+        </Pressable>
+        <Text style={styles.modeLabel}>{direction === 'en-tr' ? 'En -> Tr' : 'Tr -> En'}</Text>
+        <View style={[styles.poolDock, { bottom: Math.max(insets.bottom, 8) + 10 }]}>
+          <View style={styles.poolMeta}>
+            <Text style={styles.poolLabel}>Kelime havuzu: {poolCount}</Text>
+            {seedFlash ? <Text style={styles.poolFlash}>{seedFlash}</Text> : null}
+          </View>
+          <Pressable
+            accessibilityLabel="Kelime ekle"
+            disabled={!onWifi || seeding}
+            onPress={() => void addWords()}
+            style={[styles.seedBtn, (!onWifi || seeding) && styles.seedOff]}
+          >
+            {seeding ? (
+              <ActivityIndicator size="small" color={arcade.ink} />
+            ) : (
+              <Ionicons name="cloud-download" size={18} color={arcade.ink} />
+            )}
+          </Pressable>
+        </View>
       </View>
     );
   }
 
   if (phase === 'over') {
+    const main = word?.answer_text[0];
+    const alts = word?.answer_text.slice(1) ?? [];
     return (
-      <View style={[styles.root, { paddingTop: insets.top + 12, backgroundColor: arcade.pink }]}>
-        <Text style={styles.logo}>GAME{'\n'}OVER</Text>
-        <Text style={styles.hiLabel}>SCORE</Text>
-        <Text style={styles.hiValue}>{score}</Text>
+      <ScrollView
+        contentContainerStyle={[
+          styles.overContent,
+          { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 24 },
+        ]}
+        style={{ flex: 1, backgroundColor: arcade.pink }}
+      >
+        <Text style={styles.overTitle}>GAME OVER</Text>
+        {word ? <Text style={styles.promptShown}>{word.prompt_text}</Text> : null}
+        <Text style={styles.answerLabel}>Doğru cevap:</Text>
+        <Text style={styles.answerMain}>{main ?? '—'}</Text>
+        {alts.map((alt) => (
+          <Text key={alt} style={styles.answerAlt}>
+            {alt}
+          </Text>
+        ))}
+        <Text style={[styles.hiLabel, { marginTop: 20 }]}>SCORE {score}</Text>
         {beatHigh ? <Text style={styles.newRecord}>NEW HIGH SCORE!</Text> : null}
-        <Text style={styles.hiLabel}>BEST {highScore}</Text>
+        <Text style={[styles.hiLabel, { marginTop: 8 }]}>BEST {highScore}</Text>
         <Pressable
           onPress={startGame}
-          style={({ pressed }) => [styles.startBtn, pressed && styles.startPressed]}
+          style={({ pressed }) => [styles.startBtn, { marginTop: 24 }, pressed && styles.startPressed]}
         >
           <Text style={styles.startLabel}>AGAIN</Text>
         </Pressable>
         <Pressable onPress={() => setPhase('start')} style={styles.linkBtn}>
           <Text style={styles.linkLabel}>HOME</Text>
         </Pressable>
-      </View>
+      </ScrollView>
     );
   }
 
   return (
-    <Animated.View style={[styles.playRoot, bgStyle]}>
+    <View style={styles.playRoot}>
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, bgStyle]} />
       <View style={{ paddingTop: insets.top + 4, flex: 1 }}>
-        <Text style={styles.timer}>{timerLabel}</Text>
+        <View style={styles.timerSpacer} />
         <Text style={styles.scoreHud}>SCORE {score}</Text>
 
         <View style={styles.promptBlock}>
-          <Text style={styles.english}>{word?.en ?? '…'}</Text>
+          <Text style={styles.english}>{word?.prompt_text ?? '…'}</Text>
           <Animated.View style={[styles.dashRow, dashStyle]}>
             {displayLetters.map((ch, i) => (
               <View key={i} style={styles.dashCell}>
-                <Text style={styles.dashLetter}>{ch.toLocaleUpperCase('tr-TR')}</Text>
+                <Text style={styles.dashLetter}>
+                  {answerLang === 'tr' ? ch.toLocaleUpperCase('tr-TR') : ch.toUpperCase()}
+                </Text>
                 <View style={styles.dashLine} />
               </View>
             ))}
           </Animated.View>
         </View>
 
-        <View style={[styles.keyboardSlot, { height: keyboardHeight, marginBottom: 8 }]}>
-          <TurkishKeyboard onKey={onKey} onBackspace={onBackspace} />
+        <View style={[styles.keyboardSlot, { height: keyboardHeight, marginBottom: 4 }]}>
+          <GameKeyboard
+            layout={answerLang === 'tr' ? 'tr' : 'en'}
+            onKey={onKey}
+            onBackspace={onBackspace}
+          />
         </View>
       </View>
-    </Animated.View>
+      <View pointerEvents="none" style={[styles.timerAnchor, { top: insets.top + 4 }]}>
+        <Animated.View style={[styles.timerFace, timerPulseStyle]}>
+          <Text style={styles.timer}>{timerLabel}</Text>
+        </Animated.View>
+      </View>
+    </View>
   );
 }
 
@@ -287,6 +487,51 @@ const styles = StyleSheet.create({
   },
   playRoot: {
     flex: 1,
+    overflow: 'hidden',
+  },
+  overContent: {
+    flexGrow: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+  },
+  overTitle: {
+    fontFamily: arcade.font,
+    fontSize: 22,
+    color: arcade.ink,
+    textAlign: 'center',
+    marginBottom: 20,
+  },
+  promptShown: {
+    fontFamily: arcade.font,
+    fontSize: 14,
+    lineHeight: 22,
+    color: arcade.ink,
+    textAlign: 'center',
+    marginBottom: 16,
+  },
+  answerLabel: {
+    fontFamily: arcade.font,
+    fontSize: 10,
+    color: arcade.ink,
+    textAlign: 'center',
+  },
+  answerMain: {
+    fontFamily: arcade.font,
+    fontSize: 22,
+    lineHeight: 32,
+    color: arcade.ink,
+    textAlign: 'center',
+    marginTop: 10,
+  },
+  answerAlt: {
+    fontFamily: arcade.font,
+    fontSize: 10,
+    lineHeight: 16,
+    color: arcade.ink,
+    textAlign: 'center',
+    marginTop: 8,
+    opacity: 0.75,
   },
   logo: {
     fontFamily: arcade.font,
@@ -339,13 +584,63 @@ const styles = StyleSheet.create({
     fontSize: 20,
     color: arcade.ink,
   },
-  hint: {
+  reverseBtn: {
+    marginTop: 22,
+    backgroundColor: arcade.cyan,
+    borderWidth: 4,
+    borderColor: arcade.ink,
+    borderBottomWidth: 8,
+    borderRightWidth: 8,
+    borderRadius: 999,
+    paddingVertical: 10,
+    paddingHorizontal: 28,
+  },
+  modeLabel: {
+    fontFamily: arcade.font,
+    fontSize: 12,
+    color: arcade.ink,
+    marginTop: 16,
+    textAlign: 'center',
+  },
+  poolDock: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  poolMeta: {
+    flex: 1,
+    marginRight: 12,
+  },
+  poolLabel: {
     fontFamily: arcade.font,
     fontSize: 8,
+    lineHeight: 14,
     color: arcade.ink,
-    marginTop: 28,
-    opacity: 0.7,
-    textAlign: 'center',
+  },
+  poolFlash: {
+    fontFamily: arcade.font,
+    fontSize: 8,
+    lineHeight: 14,
+    color: arcade.ink,
+    marginTop: 6,
+  },
+  seedBtn: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: arcade.cyan,
+    borderWidth: 3,
+    borderColor: arcade.ink,
+    borderBottomWidth: 6,
+    borderRightWidth: 6,
+  },
+  seedOff: {
+    opacity: 0.35,
   },
   linkBtn: {
     marginTop: 20,
@@ -360,11 +655,36 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: arcade.ink,
   },
+  timerAnchor: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'visible',
+    zIndex: 2,
+  },
+  timerFace: {
+    width: 112,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'visible',
+  },
+  timerSpacer: {
+    height: 48,
+  },
   timer: {
+    width: 112,
     fontFamily: arcade.font,
     fontSize: 28,
+    lineHeight: 36,
+    fontVariant: ['tabular-nums'],
     color: arcade.ink,
+    opacity: 1,
     textAlign: 'center',
+    includeFontPadding: false,
     textShadowColor: arcade.cream,
     textShadowOffset: { width: 2, height: 2 },
     textShadowRadius: 0,
@@ -421,7 +741,7 @@ const styles = StyleSheet.create({
     backgroundColor: arcade.ink,
   },
   keyboardSlot: {
-    paddingHorizontal: 10,
+    paddingHorizontal: 4,
     justifyContent: 'flex-end',
   },
 });
